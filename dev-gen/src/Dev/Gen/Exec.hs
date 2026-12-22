@@ -3,26 +3,22 @@ module Dev.Gen.Exec
     ExecConcurrently (..),
     async,
     await,
-    await_,
-    readJSON,
     readLines,
     readTOML,
     readVendorTargets,
     readGleamPackages,
-    readYAML,
     writeJSON,
     writeLines,
-    writeYAML,
   )
 where
 
-import Control.Monad (MonadFail, ap, liftM, (>>))
+import Control.Monad (MonadFail, ap, liftM)
 import Data.Aeson qualified as Aeson
 import Data.Vector (Vector)
 import Dev.Gen.Command qualified as Command
 import Dev.Gen.FileFormat qualified as FileFormat
 import Dev.Gen.FilePath (FilePath)
-import Relude.Applicative (Applicative, pass, pure, (<*>))
+import Relude.Applicative (Applicative, pure, (<*>))
 import Relude.Base (Eq, Show, Type, Typeable)
 import Relude.Function (($), (.))
 import Relude.Functor (Functor, fmap, (<$>))
@@ -57,31 +53,12 @@ instance MonadFail Exec where
   fail :: String -> Exec a
   fail = Fail
 
-readJSON ::
-  (Aeson.FromJSON a, Eq a, Show a, Typeable a) =>
-  FilePath ->
-  Exec a
-readJSON = _command1 (Command.ReadJSON Command.JSON)
-
 writeJSON ::
   (Aeson.ToJSON b, Eq b, Show b, Typeable b) =>
   FilePath ->
   b ->
   Exec ()
-writeJSON = _command2 (Command.WriteJSON Command.JSON)
-
-readYAML ::
-  (Aeson.FromJSON a, Eq a, Show a, Typeable a) =>
-  FilePath ->
-  Exec a
-readYAML = _command1 (Command.ReadJSON Command.YAML)
-
-writeYAML ::
-  (Aeson.ToJSON b, Eq b, Show b, Typeable b) =>
-  FilePath ->
-  b ->
-  Exec ()
-writeYAML = _command2 (Command.WriteJSON Command.YAML)
+writeJSON = _command2 Command.WriteJSON
 
 readLines :: FilePath -> Exec (Vector Text)
 readLines = _command1 Command.ReadLines
@@ -131,9 +108,6 @@ instance Applicative ExecConcurrently where
 
 await :: ExecConcurrently a -> Exec a
 await (ExecConcurrently x) = x
-
-await_ :: ExecConcurrently a -> Exec ()
-await_ x = await x >> pass
 
 async :: Exec a -> ExecConcurrently a
 async = ExecConcurrently

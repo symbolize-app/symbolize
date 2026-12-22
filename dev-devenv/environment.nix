@@ -19,8 +19,8 @@
 
     OVERMIND_SOCKET = "build/overmind.socket";
 
-    TASK_GEN_MODE = "release";
-    TASK_WATCHMAN_CLIENT_MODE = "release";
+    ZERO_GEN_MODE = "release";
+    ZERO_WATCHMAN_CLIENT_MODE = "release";
   };
 
   scripts."devenv-tool-versions" = {

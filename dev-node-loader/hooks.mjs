@@ -1,7 +1,7 @@
-import { readFileSync, existsSync } from 'node:fs'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { dirname, resolve as pathResolve, extname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { dirname, extname, resolve as pathResolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const require = createRequire(import.meta.url)
 
@@ -62,8 +62,8 @@ export async function resolve(specifier, context, nextResolve) {
       if (extname(target)) {
         let dir = dirname(target)
         while (
-          dir !== repoRoot &&
-          !existsSync(pathResolve(dir, 'package.json'))
+          dir !== repoRoot
+          && !existsSync(pathResolve(dir, 'package.json'))
         ) {
           dir = dirname(dir)
         }

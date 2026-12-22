@@ -1,8 +1,8 @@
-import { Result$Error, Result$Ok } from '../prelude.mjs'
 import {
   Option$None$const,
   Option$Some,
 } from '../gleam_stdlib/gleam/option.mjs'
+import { Result$Error, Result$Ok } from '../prelude.mjs'
 
 export function navigator() {
   return globalThis.navigator
@@ -28,8 +28,11 @@ export function platform(navigator) {
 
 export function listen_for_keydown(window, onKeydown) {
   window.addEventListener('keydown', (event) => {
-    onKeydown(event.key, event.metaKey, event.ctrlKey, () =>
-      event.preventDefault(),
+    onKeydown(
+      event.key,
+      event.metaKey,
+      event.ctrlKey,
+      () => event.preventDefault(),
     )
   })
 }
@@ -38,9 +41,9 @@ export function get_registration(navigator, done) {
   navigator.serviceWorker
     .getRegistration()
     .then((registration) =>
-      registration === undefined ?
-        done(Result$Ok(Option$None$const))
-      : done(Result$Ok(Option$Some(registration))),
+      registration === undefined
+        ? done(Result$Ok(Option$None$const))
+        : done(Result$Ok(Option$Some(registration)))
     )
     .catch((error) => done(Result$Error(String(error))))
 }

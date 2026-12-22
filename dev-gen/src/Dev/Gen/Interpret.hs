@@ -11,7 +11,6 @@ import Data.ByteString.Lazy (hPut)
 import Data.List qualified as List
 import Data.Text qualified as Text
 import Data.Vector (Vector)
-import Data.Yaml qualified as Yaml
 import Dev.Gen.Command qualified as Command
 import Dev.Gen.Exec qualified as Exec
 import Dev.Gen.FileFormat qualified as FileFormat
@@ -37,7 +36,6 @@ import Relude.String
     fromString,
     lines,
     show,
-    toLazy,
     toStrict,
     toString,
     toText,
@@ -72,22 +70,8 @@ interpret (Exec.Concurrently x y) mode = do
   pure (t <> t', (x', y'))
 interpret (Exec.Fail s) _ =
   liftIO $ fail s
-interpret (Exec.Command (Command.ReadJSON Command.YAML filePath)) _ =
-  (0,) <$> _loadFromFile filePath _yamlEitherDecode
-interpret (Exec.Command (Command.ReadJSON Command.JSON filePath)) _ =
-  (0,) <$> _loadFromFile filePath Aeson.eitherDecode
 interpret
-  (Exec.Command (Command.WriteJSON Command.YAML filePath value))
-  mode =
-    _dumpToFile
-      filePath
-      _yamlEitherDecode
-      _yamlEncode
-      (Aeson.toJSON value)
-      mode
-      (_formatWithPrettier filePath)
-interpret
-  (Exec.Command (Command.WriteJSON Command.JSON filePath value))
+  (Exec.Command (Command.WriteJSON filePath value))
   mode =
     _dumpToFile
       filePath
@@ -95,7 +79,7 @@ interpret
       Aeson.encode
       (Aeson.toJSON value)
       mode
-      (_formatWithPrettier filePath)
+      (_formatWithDprint filePath)
 interpret (Exec.Command (Command.ReadLines filePath)) _ =
   (0,) <$> _loadFromFile filePath _linesEitherDecode
 interpret (Exec.Command (Command.WriteLines filePath value)) mode =
@@ -112,12 +96,6 @@ interpret (Exec.Command Command.ReadVendorTargets) _ =
   (0,) <$> _readVendorTargets
 interpret (Exec.Command Command.ReadGleamPackages) _ =
   (0,) <$> _readGleamPackages
-
-_yamlEitherDecode :: (Aeson.FromJSON a) => LByteString -> Either String a
-_yamlEitherDecode = first show . Yaml.decodeEither' . toStrict
-
-_yamlEncode :: (Aeson.ToJSON a) => a -> LByteString
-_yamlEncode = toLazy . Yaml.encode
 
 _linesEitherDecode :: LByteString -> Either String (Vector Text)
 _linesEitherDecode = bimap show (fromList . lines) . decodeUtf8Strict
@@ -195,17 +173,17 @@ _withReplaceFile filePath action =
             pure result
         )
 
-_formatWithPrettier ::
+_formatWithDprint ::
   (MonadUnliftIO m) =>
   FilePath ->
   Handle ->
   LByteString ->
   m ()
-_formatWithPrettier filePath handle bytes =
+_formatWithDprint filePath handle bytes =
   Process.runProcess_
     . Process.setStdin (Process.byteStringInput bytes)
     . Process.setStdout (Process.useHandleClose handle)
-    $ Process.proc "prettier" ["--stdin-filepath", toString filePath]
+    $ Process.proc "dprint" ["fmt", "--stdin", toString filePath]
 
 _readVendorTargets :: (MonadUnliftIO m) => m (Vector (Text, Text))
 _readVendorTargets = liftIO $ do

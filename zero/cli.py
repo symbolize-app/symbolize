@@ -11,18 +11,42 @@ import click
 from proj.cli import project_group
 from zero.lib import (
   PYTEST_SUITE_DIRS,
+  BrowserTestSpec,
+  Prober,
   Runner,
   ZeroError,
+  apply_buck_fmt_diffs,
+  buck_build_cmd,
+  buck_build_targets,
+  buck_clean_cmd,
+  buck_fmt_check_cmd,
+  buck_lint_cmd,
+  buck_run_cmd,
+  buck_test_cmd,
   count_pytest_tests,
+  dev_gen_cmd,
+  discover_browser_tests,
+  dprint_cmd,
+  easyrsa_build_ca_cmd,
+  easyrsa_build_server_cmd,
+  easyrsa_init_cmd,
+  easyrsa_pki_dir,
+  easyrsa_show_ca_cmd,
+  easyrsa_verify_cert_cmd,
+  esbuild_manifest_targets,
   find_repo_root,
-  git_ls_files,
+  js_lint_cmd,
   nix_files,
   nix_fmt_cmd,
+  overmind_start_cmd,
+  probe_cmd,
+  procfile_watchman_processes,
   py_fmt_cmd,
   py_lint_cmd,
   pytest_cmd,
   run_cmd,
   run_timed_cmd,
+  sql_lint_cmd,
   timed_step,
   ty_check_cmd,
 )
@@ -142,34 +166,50 @@ def _fail_step(label: str, err: ZeroError) -> bool:
   return timed_step(label, _emit)
 
 
+def _default_build_targets(repo: Path, release: bool) -> list[str]:
+  return buck_build_targets(repo, release=release)
+
+
+def _default_manifest_targets(repo: Path, release: bool) -> list[str]:
+  return esbuild_manifest_targets(repo, release=release)
+
+
 def _resolve_fmt_steps(
   repo: Path,
   *,
   check: bool,
-  inventory: Sequence[str] | ZeroError | None = None,
-) -> tuple[list[tuple[str, tuple[str, ...]]], ZeroError | None]:
-  steps: list[tuple[str, tuple[str, ...]]] = [
+) -> tuple[
+  list[tuple[str, tuple[str, ...]]],
+  ZeroError | None,
+]:
+  pre_steps: list[tuple[str, tuple[str, ...]]] = [
     ('py-fmt', py_fmt_cmd(check=check)),
+    ('dprint', dprint_cmd(check=check)),
   ]
-  if isinstance(inventory, ZeroError):
-    return steps, inventory
   try:
-    nix_paths = nix_files(repo, inventory)
+    nix_paths = nix_files(repo)
   except ZeroError as err:
-    return steps, err
+    return pre_steps, err
   if nix_paths:
-    steps.append(('nix-fmt', nix_fmt_cmd(nix_paths, check=check)))
-  return steps, None
+    pre_steps.append(('nix-fmt', nix_fmt_cmd(nix_paths, check=check)))
+  return pre_steps, None
 
 
 def do_fix_fmt(repo: Path, runner: Runner = run_cmd) -> bool:
+  def _buck_fmt() -> bool:
+    try:
+      return apply_buck_fmt_diffs(repo, runner=runner)
+    except ZeroError as err:
+      click.echo(f'Error: {err}', err=True)
+      return False
+
   def _step() -> bool:
-    steps, nix_err = _resolve_fmt_steps(repo, check=False)
-    if not _run_steps(steps, cwd=repo, runner=runner, fail_fast=True):
+    pre_steps, nix_err = _resolve_fmt_steps(repo, check=False)
+    if not _run_steps(pre_steps, cwd=repo, runner=runner, fail_fast=True):
       return False
     if nix_err is not None:
       return _fail_step('nix-fmt', nix_err)
-    return True
+    return timed_step('buck-fmt', _buck_fmt)
 
   return timed_step('fix-fmt', _step)
 
@@ -177,6 +217,8 @@ def do_fix_fmt(repo: Path, runner: Runner = run_cmd) -> bool:
 def do_fix_lint(repo: Path, runner: Runner = run_cmd) -> bool:
   steps: list[tuple[str, Sequence[str]]] = [
     ('py-lint', py_lint_cmd(fix=True)),
+    ('js-lint', js_lint_cmd(fix=True)),
+    ('sql-lint', sql_lint_cmd(fix=True)),
   ]
   return timed_step(
     'fix-lint',
@@ -194,16 +236,19 @@ def do_fix_all(repo: Path, runner: Runner = run_cmd) -> bool:
 def do_check_fmt(
   repo: Path,
   runner: Runner = run_cmd,
-  *,
-  inventory: Sequence[str] | ZeroError | None = None,
 ) -> bool:
   def _step() -> bool:
-    steps, nix_err = _resolve_fmt_steps(
-      repo, check=True, inventory=inventory
-    )
-    ok = _run_steps(steps, cwd=repo, runner=runner, fail_fast=False)
+    pre_steps, nix_err = _resolve_fmt_steps(repo, check=True)
+    ok = _run_steps(pre_steps, cwd=repo, runner=runner, fail_fast=False)
     if nix_err is not None:
       _fail_step('nix-fmt', nix_err)
+      ok = False
+    if not run_timed_cmd(
+      'buck-fmt',
+      list(buck_fmt_check_cmd()),
+      cwd=repo,
+      runner=runner,
+    ):
       ok = False
     return ok
 
@@ -213,6 +258,9 @@ def do_check_fmt(
 def do_check_lint(repo: Path, runner: Runner = run_cmd) -> bool:
   steps: list[tuple[str, Sequence[str]]] = [
     ('py-lint', py_lint_cmd()),
+    ('buck-lint', buck_lint_cmd()),
+    ('js-lint', js_lint_cmd()),
+    ('sql-lint', sql_lint_cmd()),
   ]
   return timed_step(
     'check-lint',
@@ -227,6 +275,239 @@ def do_check_type(repo: Path, runner: Runner = run_cmd) -> bool:
     cwd=repo,
     runner=runner,
   )
+
+
+def do_check_gen(repo: Path, runner: Runner = run_cmd) -> bool:
+  return run_timed_cmd(
+    'gen',
+    list(dev_gen_cmd('--check')),
+    cwd=repo,
+    runner=runner,
+  )
+
+
+def do_check_build(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  discover_targets: Callable[
+    [Path, bool], Sequence[str]
+  ] = _default_build_targets,
+) -> bool:
+  return do_build(
+    repo,
+    release=True,
+    runner=runner,
+    discover_targets=discover_targets,
+  )
+
+
+def do_check_test(
+  repo: Path,
+  *,
+  release: bool = True,
+  targets: Sequence[str] = ('//...',),
+  runner: Runner = run_cmd,
+) -> bool:
+  resolved = targets or ('//...',)
+  return run_timed_cmd(
+    'test',
+    list(buck_test_cmd(release=release, targets=resolved)),
+    cwd=repo,
+    runner=runner,
+  )
+
+
+def do_check_vendor(repo: Path, runner: Runner = run_cmd) -> bool:
+  return run_timed_cmd(
+    'vendor',
+    list(dev_gen_cmd('--check-vendor')),
+    cwd=repo,
+    runner=runner,
+  )
+
+
+def do_check_licenses(repo: Path, runner: Runner = run_cmd) -> bool:
+  return run_timed_cmd(
+    'licenses',
+    list(dev_gen_cmd('--check-licenses')),
+    cwd=repo,
+    runner=runner,
+  )
+
+
+def do_check_browser(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  discover: Callable[[Path], Sequence[BrowserTestSpec]] = (
+    discover_browser_tests
+  ),
+  discover_manifests: Callable[
+    [Path, bool], Sequence[str]
+  ] = _default_manifest_targets,
+) -> bool:
+  def _step() -> bool:
+    try:
+      specs = list(discover(repo))
+    except ZeroError as err:
+      click.echo(f'Error: {err}', err=True)
+      return False
+    if not specs:
+      click.echo('Error: No browser tests discovered.', err=True)
+      return False
+    if any(spec.needs_esbuild_manifest for spec in specs):
+      try:
+        manifest_targets = discover_manifests(repo, False)
+        manifest_cmd = list(
+          buck_build_cmd(manifest_targets, release=False)
+        )
+      except ZeroError as err:
+        click.echo(f'Error: {err}', err=True)
+        return False
+      if not run_timed_cmd(
+        'esbuild-manifest', manifest_cmd, cwd=repo, runner=runner
+      ):
+        return False
+    built_dirs: set[str] = set()
+    for spec in specs:
+      for build_dir in spec.build_dirs:
+        if build_dir in built_dirs:
+          continue
+        if not run_timed_cmd(
+          f'{spec.label}:build',
+          ['gleam', 'build'],
+          cwd=repo / build_dir,
+          runner=runner,
+        ):
+          return False
+        built_dirs.add(build_dir)
+      if not run_timed_cmd(
+        spec.label,
+        ['gleam', 'run', '--module', spec.module],
+        cwd=repo / spec.run_dir,
+        runner=runner,
+      ):
+        return False
+    return True
+
+  return timed_step('browser', _step)
+
+
+def do_build(
+  repo: Path,
+  *,
+  release: bool = False,
+  runner: Runner = run_cmd,
+  discover_targets: Callable[
+    [Path, bool], Sequence[str]
+  ] = _default_build_targets,
+) -> bool:
+  def _step() -> bool:
+    try:
+      targets = discover_targets(repo, release)
+      cmd = buck_build_cmd(targets, release=release)
+    except ZeroError as err:
+      click.echo(f'Error: {err}', err=True)
+      return False
+    return runner(list(cmd), repo) == 0
+
+  return timed_step('build', _step)
+
+
+def do_gen(repo: Path, runner: Runner = run_cmd) -> bool:
+  return run_timed_cmd(
+    'gen',
+    list(dev_gen_cmd()),
+    cwd=repo,
+    runner=runner,
+  )
+
+
+def do_dev(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  discover_restart: Callable[
+    [Path], Sequence[str]
+  ] = procfile_watchman_processes,
+) -> int:
+  return runner(list(overmind_start_cmd(discover_restart(repo))), repo)
+
+
+def do_run(
+  repo: Path,
+  target: str,
+  args: Sequence[str] = (),
+  *,
+  release: bool = False,
+  runner: Runner = run_cmd,
+) -> int:
+  return runner(list(buck_run_cmd(target, args, release=release)), repo)
+
+
+def do_easyrsa_init(repo: Path, runner: Runner = run_cmd) -> bool:
+  if easyrsa_pki_dir(repo).is_dir():
+    return True
+  return run_timed_cmd(
+    'easyrsa-init', list(easyrsa_init_cmd()), cwd=repo, runner=runner
+  )
+
+
+def do_easyrsa_ca(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  prober: Prober = probe_cmd,
+) -> bool:
+  if prober(list(easyrsa_show_ca_cmd()), repo):
+    return True
+  if not do_easyrsa_init(repo, runner):
+    return False
+  return run_timed_cmd(
+    'easyrsa-ca',
+    list(easyrsa_build_ca_cmd()),
+    cwd=repo,
+    runner=runner,
+  )
+
+
+def do_easyrsa_server(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  prober: Prober = probe_cmd,
+) -> bool:
+  if prober(list(easyrsa_verify_cert_cmd()), repo):
+    return True
+  if not do_easyrsa_ca(repo, runner, prober=prober):
+    return False
+  return run_timed_cmd(
+    'easyrsa-server',
+    list(easyrsa_build_server_cmd()),
+    cwd=repo,
+    runner=runner,
+  )
+
+
+def do_clean(repo: Path, runner: Runner = run_cmd) -> bool:
+  def _eslint_clean() -> bool:
+    cache_path = repo / 'build' / 'eslint-cache'
+    try:
+      cache_path.unlink(missing_ok=True)
+    except OSError as err:
+      click.echo(f'Error: Failed to remove eslint-cache: {err}', err=True)
+      return False
+    return True
+
+  def _step() -> bool:
+    buck_ok = run_timed_cmd(
+      'buck-clean', list(buck_clean_cmd()), cwd=repo, runner=runner
+    )
+    eslint_ok = timed_step('eslint-clean', _eslint_clean)
+    return buck_ok and eslint_ok
+
+  return timed_step('clean', _step)
 
 
 def validate_nodeid(suite_dir: str, raw: str) -> str:
@@ -291,16 +572,13 @@ def do_check_pytest(
 
 def do_check_all(repo: Path, *, runner: Runner = run_cmd) -> bool:
   def _step() -> bool:
-    inv: list[str] | ZeroError
-    try:
-      inv = git_ls_files(repo)
-    except ZeroError as err:
-      inv = err
-
     checks: list[Callable[[], bool]] = [
-      lambda: do_check_fmt(repo, runner, inventory=inv),
+      lambda: do_check_fmt(repo, runner=runner),
       lambda: do_check_lint(repo, runner=runner),
-      lambda: do_check_type(repo, runner),
+      lambda: do_check_type(repo, runner=runner),
+      lambda: do_check_gen(repo, runner=runner),
+      lambda: do_check_build(repo, runner=runner),
+      lambda: do_check_test(repo, runner=runner),
       lambda: do_check_pytest('ztest', repo, runner=runner),
       lambda: do_check_pytest('ptest', repo, runner=runner),
     ]
@@ -319,6 +597,9 @@ def do_check_all(repo: Path, *, runner: Runner = run_cmd) -> bool:
   aliases={
     'f': 'fix',
     'c': 'check',
+    'b': 'build',
+    'g': 'gen',
+    'd': 'dev',
     'p': 'proj',
   },
   invoke_without_command=True,
@@ -342,6 +623,117 @@ def help_cmd(ctx: click.Context) -> None:
 cli.add_command(project_group, name='proj')
 
 
+@cli.command(
+  'build',
+  help='Build Buck2 workspace targets (debug by default).',
+  short_help='Build Buck2 targets.',
+)
+@click.option(
+  '--release/--debug',
+  default=False,
+  help='Build Buck2 targets in release or debug mode.',
+)
+@click.pass_context
+def build_cmd(ctx: click.Context, release: bool) -> None:
+  _exit_on_fail(do_build(_repo(ctx), release=release))
+
+
+@cli.command(
+  'gen',
+  help='Run dev-gen code generation.',
+  short_help='Run code generation.',
+)
+@click.pass_context
+def gen_cmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_gen(_repo(ctx)))
+
+
+@cli.command(
+  'dev',
+  help='Start the Overmind local development environment.',
+  short_help='Start local dev services.',
+)
+@click.pass_context
+def dev_cmd(ctx: click.Context) -> None:
+  rc = do_dev(_repo(ctx))
+  if rc != 0:
+    sys.exit(rc)
+
+
+@cli.command(
+  'run',
+  context_settings={'ignore_unknown_options': True},
+  help='Run a Buck2 target with optional trailing arguments.',
+  short_help='Run a Buck2 target.',
+)
+@click.argument('target')
+@click.option(
+  '--release/--debug',
+  default=False,
+  help='Run the Buck2 target in release or debug mode.',
+)
+@click.argument('args', nargs=-1, type=click.UNPROCESSED)
+@click.pass_context
+def run_subcmd(
+  ctx: click.Context,
+  target: str,
+  release: bool,
+  args: tuple[str, ...],
+) -> None:
+  rc = do_run(_repo(ctx), target, args, release=release)
+  if rc != 0:
+    sys.exit(rc)
+
+
+@cli.group(
+  'easyrsa',
+  cls=AliasedGroup,
+  help='Manage local development Easy-RSA PKI certificates.',
+  short_help='Manage local PKI certs.',
+)
+def easyrsa_group() -> None:
+  pass
+
+
+@easyrsa_group.command(
+  'init',
+  help='Initialize local PKI directory if missing.',
+)
+@click.pass_context
+def easyrsa_init_subcmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_easyrsa_init(_repo(ctx)))
+
+
+@easyrsa_group.command(
+  'ca',
+  help='Initialize PKI and build the local CA certificate if missing.',
+  short_help='Build local CA cert.',
+)
+@click.pass_context
+def easyrsa_ca_subcmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_easyrsa_ca(_repo(ctx)))
+
+
+@easyrsa_group.command(
+  'server',
+  help='Ensure PKI and CA exist, then build the gateway server cert.',
+  short_help='Build gateway server cert.',
+)
+@click.pass_context
+def easyrsa_server_subcmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_easyrsa_server(_repo(ctx)))
+
+
+@cli.command(
+  'clean',
+  help='Clean Buck2 outputs and remove build/eslint-cache.',
+  short_help='Clean build artifacts.',
+)
+@click.pass_context
+def clean_cmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_clean(_repo(ctx)))
+
+
 @cli.group(
   'fix',
   cls=AliasedGroup,
@@ -357,7 +749,8 @@ def fix_group(ctx: click.Context) -> None:
 
 @fix_group.command(
   'fmt',
-  help='Format Python and Nix files.',
+  help='Format Python, dprint, Nix, and Buck2-managed files.',
+  short_help='Format repository files.',
 )
 @click.pass_context
 def fix_fmt_cmd(ctx: click.Context) -> None:
@@ -366,8 +759,8 @@ def fix_fmt_cmd(ctx: click.Context) -> None:
 
 @fix_group.command(
   'lint',
-  help='Apply Ruff lint fixes across Python code and tests.',
-  short_help='Apply Python lint fixes.',
+  help='Apply Ruff, ESLint, and SQLFluff lint fixes.',
+  short_help='Apply lint fixes.',
 )
 @click.pass_context
 def fix_lint_cmd(ctx: click.Context) -> None:
@@ -380,6 +773,9 @@ def fix_lint_cmd(ctx: click.Context) -> None:
   aliases={
     'f': 'fmt',
     'l': 'lint',
+    'g': 'gen',
+    'b': 'build',
+    't': 'test',
   },
   invoke_without_command=True,
   help='Run repository checks (all checks when no subcommand is given).',
@@ -392,7 +788,8 @@ def check_group(ctx: click.Context) -> None:
 
 @check_group.command(
   'fmt',
-  help='Check Python and Nix formatting.',
+  help='Check Python, dprint, Nix, and Buck2-managed formatting.',
+  short_help='Check formatting.',
 )
 @click.pass_context
 def check_fmt_cmd(ctx: click.Context) -> None:
@@ -401,8 +798,8 @@ def check_fmt_cmd(ctx: click.Context) -> None:
 
 @check_group.command(
   'lint',
-  help='Run Ruff lint checks across Python code and tests.',
-  short_help='Run Python lint checks.',
+  help='Run Ruff, Buck2 clippy, ESLint, and SQLFluff lint checks.',
+  short_help='Run lint checks.',
 )
 @click.pass_context
 def check_lint_cmd(ctx: click.Context) -> None:
@@ -416,6 +813,80 @@ def check_lint_cmd(ctx: click.Context) -> None:
 @click.pass_context
 def check_type_cmd(ctx: click.Context) -> None:
   _exit_on_fail(do_check_type(_repo(ctx)))
+
+
+@check_group.command(
+  'gen',
+  help='Verify generated files, vendor closures, and licenses.',
+  short_help='Check generated files.',
+)
+@click.pass_context
+def check_gen_cmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_check_gen(_repo(ctx)))
+
+
+@check_group.command(
+  'build',
+  help='Build Buck2 workspace targets in release mode.',
+  short_help='Build release targets.',
+)
+@click.pass_context
+def check_build_cmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_check_build(_repo(ctx)))
+
+
+@check_group.command(
+  'test',
+  help='Run Buck2 tests (defaults to release //...).',
+  short_help='Run Buck2 tests.',
+)
+@click.option(
+  '--release/--debug',
+  default=True,
+  help='Run Buck2 tests in release or debug mode.',
+)
+@click.argument('targets', nargs=-1)
+@click.pass_context
+def check_test_cmd(
+  ctx: click.Context, release: bool, targets: tuple[str, ...]
+) -> None:
+  _exit_on_fail(
+    do_check_test(
+      _repo(ctx),
+      release=release,
+      targets=targets or ('//...',),
+    )
+  )
+
+
+@check_group.command(
+  'vendor',
+  help='Run standalone dev-gen vendor closure checks.',
+  short_help='Check vendor closure.',
+)
+@click.pass_context
+def check_vendor_cmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_check_vendor(_repo(ctx)))
+
+
+@check_group.command(
+  'licenses',
+  help='Run standalone dev-gen third-party license checks.',
+  short_help='Check vendor licenses.',
+)
+@click.pass_context
+def check_licenses_cmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_check_licenses(_repo(ctx)))
+
+
+@check_group.command(
+  'browser',
+  help='Run standalone Gleam browser test suites.',
+  short_help='Run browser tests.',
+)
+@click.pass_context
+def check_browser_cmd(ctx: click.Context) -> None:
+  _exit_on_fail(do_check_browser(_repo(ctx)))
 
 
 def _pytest_command(suite: str, description: str) -> click.Command:

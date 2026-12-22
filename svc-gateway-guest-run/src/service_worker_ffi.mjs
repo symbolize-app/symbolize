@@ -21,8 +21,9 @@ export function cache_promise(name) {
 }
 
 export function listen_message(worker, onMessage) {
-  worker.addEventListener('message', (event) =>
-    onMessage(String(event.data ?? '')),
+  worker.addEventListener(
+    'message',
+    (event) => onMessage(String(event.data ?? '')),
   )
 }
 

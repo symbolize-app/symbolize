@@ -12,7 +12,7 @@ final: prev:
                 echo "Error: failed to enter repository root: $current" >&2
                 exit 1
               fi
-              PATH="${final.symbolize-python}/bin:${final.symbolize-nix}/bin:$PATH" \
+              PATH="${final.fd}/bin:${final.symbolize-dprint}/bin:${final.symbolize-python}/bin:${final.symbolize-nix}/bin:$PATH" \
                 PYTHONPATH="$current" \
                 exec ${final.symbolize-python}/bin/python3 -m zero "$@"
             fi

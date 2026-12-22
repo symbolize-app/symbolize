@@ -5,7 +5,7 @@
 - https://buck2.build/
 - https://devenv.sh/
 - https://nix.dev/
-- https://taskfile.dev/
+- `0` (`zero/`)
 - https://github.com/DarthSim/overmind
 
 ## Browser and JavaScript tooling
@@ -13,7 +13,7 @@
 - https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API
 - https://developer.mozilla.org/en-US/docs/Web/API/SharedWorker
 - https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API
-- https://prettier.io/
+- https://dprint.dev/
 - https://eslint.org/
 - https://esbuild.github.io/
 - https://github.com/ohmjs/ohm

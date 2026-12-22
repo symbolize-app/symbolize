@@ -1,14 +1,11 @@
 module Dev.Gen.ExecSpec
   ( Result (..),
-    readJSON,
     readLines,
     readTOML,
     readVendorTargets,
     readGleamPackages,
-    readYAML,
     writeJSON,
     writeLines,
-    writeYAML,
   )
 where
 
@@ -31,33 +28,12 @@ data Result where
 
 deriving stock instance Show Result
 
-readJSON ::
-  (Aeson.FromJSON a, Eq a, Show a, Typeable a) =>
-  FilePath ->
-  a ->
-  Result
-readJSON = _result1 (Command.ReadJSON Command.JSON)
-
 writeJSON ::
   (Aeson.ToJSON a, Eq a, Show a, Typeable a) =>
   FilePath ->
   a ->
   Result
-writeJSON = _result2' (Command.WriteJSON Command.JSON)
-
-readYAML ::
-  (Aeson.FromJSON a, Eq a, Show a, Typeable a) =>
-  FilePath ->
-  a ->
-  Result
-readYAML = _result1 (Command.ReadJSON Command.YAML)
-
-writeYAML ::
-  (Aeson.ToJSON a, Eq a, Show a, Typeable a) =>
-  FilePath ->
-  a ->
-  Result
-writeYAML = _result2' (Command.WriteJSON Command.YAML)
+writeJSON = _result2' Command.WriteJSON
 
 readLines :: FilePath -> Vector Text -> Result
 readLines = _result1 Command.ReadLines

@@ -1,13 +1,12 @@
 {
   "recommendations": [
     "dbaeumer.vscode-eslint",
-    "esbenp.prettier-vscode",
+    "dprint.dprint",
     "haskell.haskell",
     "matklad.rust-analyzer",
     "mikestead.dotenv",
     "redhat.vscode-yaml",
     "tamasfe.even-better-toml",
-    "task.vscode-task",
     "dorzey.vscode-sqlfluff",
     "rust-lang.rust-analyzer"
   ],

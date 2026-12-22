@@ -181,8 +181,9 @@ export function pipe_response(
       preventClose: true,
       signal: controller.signal,
     })
-    .then(onSuccess, (error) =>
-      onFailure(String(error), isAbortError(error)),
+    .then(
+      onSuccess,
+      (error) => onFailure(String(error), isAbortError(error)),
     )
 }
 

@@ -38,7 +38,6 @@ haskell_library(
         "vendor//:unliftio",
         "vendor//:unliftio-core",
         "vendor//:vector",
-        "vendor//:yaml",
     ],
     compiler_flags = ["-Wall"],
     visibility = ["PUBLIC"],
@@ -88,7 +87,6 @@ haskell_binary(
         "vendor//:unliftio",
         "vendor//:unliftio-core",
         "vendor//:vector",
-        "vendor//:yaml",
     ],
     visibility = ["PUBLIC"],
 )
@@ -138,7 +136,6 @@ haskell_test(
         "vendor//:unliftio",
         "vendor//:unliftio-core",
         "vendor//:vector",
-        "vendor//:yaml",
     ],
     visibility = ["PUBLIC"],
 )

@@ -11,7 +11,6 @@ final: prev:
       final.nodejs_22
       final.nodejs_22.pkgs.node2nix
       final.symbolize-node-packages."eslint-8.56.0"
-      final.symbolize-node-packages."prettier-3.2.5"
     ];
   };
 }

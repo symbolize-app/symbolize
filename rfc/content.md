@@ -3,8 +3,8 @@
 ## Tasks
 
 - [ ] Syntax for inlines with parameters
-  - e.g. `` `spoiler`[text]``
-  - e.g. `` `tag`[text](color: "red", size: "large")``
+  - e.g. `` `spoiler`[text] ``
+  - e.g. `` `tag`[text](color: "red", size: "large") ``
 - [ ] Shortcut for applying inline-like parameters to blocks
   - e.g. ``> `callout`(type: info)``
 - [ ] Nominal typing?
@@ -109,11 +109,11 @@ This is a $`object.name`.
 
 > Here is a use:
 >
-> > `use_card`
-> >
-> > ### `use`
-> >
-> > $`use`
+>> `use_card`
+>>
+>> ### `use`
+>>
+>> $`use`
 ```
 
 ## Builtin data types

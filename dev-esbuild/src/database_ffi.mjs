@@ -1,9 +1,9 @@
+import DatabaseConstructor from 'better-sqlite3'
 import {
   Option$None$const,
   Option$Some,
 } from '../gleam_stdlib/gleam/option.mjs'
 import { Result$Error, Result$Ok, toBitArray } from './gleam.mjs'
-import DatabaseConstructor from 'better-sqlite3'
 export function open(path, readonly) {
   const binding = process.env.BETTER_SQLITE3_BINDING
   return new DatabaseConstructor(path, {
@@ -74,7 +74,7 @@ export function call_and_catch(action) {
 }
 
 function blob_result(row, column) {
-  return row === undefined || row === null ?
-      Option$None$const
+  return row === undefined || row === null
+    ? Option$None$const
     : Option$Some(toBitArray([row[column]]))
 }
