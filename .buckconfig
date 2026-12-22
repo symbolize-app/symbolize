@@ -49,4 +49,7 @@
     result, \
     tmp, \
     buck-out, \
-    .buckd
+    .buckd, \
+    .pytest_cache, \
+    .ruff_cache, \
+    __pycache__
