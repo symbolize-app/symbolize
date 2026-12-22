@@ -8,10 +8,10 @@ import {
 import { mkdir as makeDirectory, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import {
-  resolve as resolvePath,
   relative as relativePath,
+  resolve as resolvePath,
 } from 'node:path'
-import { Result$Error, Result$Ok, List } from './gleam.mjs'
+import { List, Result$Error, Result$Ok } from './gleam.mjs'
 
 export function manifest_path() {
   if (process.env.MANIFEST_PATH && existsSync(process.env.MANIFEST_PATH)) {

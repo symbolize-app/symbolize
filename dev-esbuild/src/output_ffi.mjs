@@ -1,10 +1,10 @@
-import { toBitArray } from './gleam.mjs'
 import { createHash } from 'node:crypto'
 import {
   brotliCompressSync,
   brotliDecompressSync,
   constants,
 } from 'node:zlib'
+import { toBitArray } from './gleam.mjs'
 
 export function sha256(original) {
   return toBitArray([

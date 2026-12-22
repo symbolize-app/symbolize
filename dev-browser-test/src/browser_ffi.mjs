@@ -1,17 +1,17 @@
-import { createServer } from 'node:http'
-import { createSecureServer } from 'node:http2'
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { readFile as readFileAsync, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { createSecureServer } from 'node:http2'
 import { tmpdir } from 'node:os'
 import { resolve as resolvePath } from 'node:path'
 import { join } from 'node:path'
 
-import { List, Result$Error, Result$Ok, toBitArray } from '../prelude.mjs'
 import {
   Option$None$const,
   Option$Some,
 } from '../gleam_stdlib/gleam/option.mjs'
+import { List, Result$Error, Result$Ok, toBitArray } from '../prelude.mjs'
 
 import puppeteer from 'puppeteer'
 
@@ -96,9 +96,9 @@ export function certificate(done) {
     { stdio: 'ignore' },
     (error) =>
       done(
-        error ?
-          Result$Error(String(error))
-        : Result$Ok([directory, keyPath, certificatePath]),
+        error
+          ? Result$Error(String(error))
+          : Result$Ok([directory, keyPath, certificatePath]),
       ),
   )
 }
@@ -112,7 +112,7 @@ export function remove_path(path, done) {
 
 export function close_server(server, done) {
   server.close((error) =>
-    done(error ? Result$Error(String(error)) : Result$Ok(undefined)),
+    done(error ? Result$Error(String(error)) : Result$Ok(undefined))
   )
 }
 
@@ -285,14 +285,14 @@ export function body_text(page, done) {
 export function body_children(page, done) {
   page
     .evaluate(() =>
-      [...document.body.children].map((node) => node.tagName),
+      [...document.body.children].map((node) => node.tagName)
     )
     .then((value) => done(List.fromArray(value)))
 }
 
 function optional(value) {
-  return value === null || value === undefined ?
-      Option$None$const
+  return value === null || value === undefined
+    ? Option$None$const
     : Option$Some(value)
 }
 
@@ -362,8 +362,8 @@ export function computed_style(page, selector, property, done) {
     .evaluate(
       ({ property, selector }) => {
         const element = document.querySelector(selector)
-        return element ?
-            globalThis.getComputedStyle(element).getPropertyValue(property)
+        return element
+          ? globalThis.getComputedStyle(element).getPropertyValue(property)
           : null
       },
       { property, selector },

@@ -11,7 +11,7 @@
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix/tag/v0.9.1 | sh -s -- install
-nix profile install github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#devenv
+nix profile install github:NixOS/nixpkgs/e8be7818e19ada32105a8af937a6a473b38167ca#devenv
 ```
 
 #### Upgrade
@@ -21,7 +21,7 @@ nix profile install github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb041
 
 ```sh
 nix profile remove devenv
-nix profile install github:NixOS/nixpkgs/c27cdad491a991b11ed731760aa2ef8db0cb0410#devenv
+nix profile install github:NixOS/nixpkgs/e8be7818e19ada32105a8af937a6a473b38167ca#devenv
 ```
 
 ### Devenv
@@ -36,17 +36,14 @@ devenv allow
 
 Devenv auto-reload is disabled for this project so Watchman remains the sole file watcher.
 
-Devenv provides Node, Chromium, ESLint, Prettier, and the native toolchain.
-The remaining JavaScript build/runtime dependencies are checked out under
-`vendor/` and are used through explicit paths; no Node package-manager install
-is required.
+Devenv provides Node, Chromium, ESLint, dprint, the `0` / `zero` command plane ([Command plane](zero/README.md)), the `0 proj` project system ([Project system](proj/README.md)), and the native toolchain. The remaining JavaScript build/runtime dependencies are checked out under `vendor/` and are used through explicit paths; no Node package-manager install is required.
 
 ### Easy-RSA
 
 General:
 
 ```sh
-task easyrsa:server:build
+0 easyrsa server
 ```
 
 Ubuntu:
@@ -73,7 +70,17 @@ Chrome & Firefox:
 
 ## Commands
 
-- `task c`
+Common commands are listed below; run `0 --help` or see [Command plane](zero/README.md) for the full list.
+
+- `0 check` (`0 c`) — run grouped validation checks
+- `0 fix` (`0 f`) — apply lint fixes and format the codebase
+- `0 build` (`0 b`) — build Buck2 workspace targets (`--release` for release mode)
+- `0 gen` (`0 g`) — run `dev-gen` code generation
+- `0 dev` (`0 d`) — start the Overmind local development environment
+- `0 run <target>` — run a Buck2 target with optional trailing arguments
+- `0 easyrsa` — manage local development Easy-RSA PKI certificates
+- `0 clean` — clean Buck2 outputs and remove `build/eslint-cache`
+- `0 proj` (`0 p`) — manage project state (see [Project system](proj/README.md))
 
 ## License
 

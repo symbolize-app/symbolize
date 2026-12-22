@@ -9,6 +9,7 @@
   overlays = [
     inputs.rust-overlay.overlays.default
     (import ./dev-devenv/assets.nix)
+    (import ./dev-devenv/dprint.nix { inherit inputs; })
     (import ./dev-devenv/haskell.nix)
     (import ./dev-devenv/nix.nix { inherit inputs; })
     (import ./dev-devenv/node.nix)

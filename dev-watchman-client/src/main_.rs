@@ -265,10 +265,7 @@ fn build_expr(
           wholename: false,
         }),
         Expr::Name(NameTerm {
-          paths: vec![
-            "dev-hlint/base.yaml".into(),
-            "dev-task/haskell.yml".into(),
-          ],
+          paths: vec!["dev-hlint/base.yaml".into()],
           wholename: true,
         }),
       ],
@@ -278,19 +275,11 @@ fn build_expr(
           paths: vec!["BUCK".into(), "workspace.bzl".into()],
           wholename: false,
         }),
-        Expr::Name(NameTerm {
-          paths: vec!["dev-task/rust.yml".into()],
-          wholename: true,
-        }),
       ],
       Mode::Gleam => vec![
         Expr::Suffix(vec!["gleam".into()]),
         Expr::Name(NameTerm {
           paths: vec!["gleam.toml".into(), "manifest.toml".into()],
-          wholename: false,
-        }),
-        Expr::Name(NameTerm {
-          paths: vec!["Taskfile.yml".into()],
           wholename: false,
         }),
       ],
@@ -319,7 +308,6 @@ fn build_expr(
             "dev-buck/esbuild.bzl".into(),
             "dev-buck/gleam.bzl".into(),
             "dev-eslint/index.json".into(),
-            "dev-task/node.yml".into(),
           ],
           wholename: true,
         }),

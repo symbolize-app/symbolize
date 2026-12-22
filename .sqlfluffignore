@@ -7,7 +7,6 @@
 /art/favicon.png
 /build
 /*/build
-.task
 relude-hlint.yaml
 result
 tmp

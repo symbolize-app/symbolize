@@ -1180,7 +1180,7 @@ fn support_identity() {
 
 // Mirrors the basic property fixtures in the original property test sources. The
 // expected strings are the exact compact rule bodies emitted before the
-// test helper formats them with Prettier.
+// test helper formats them externally.
 fn property_surface() {
   let typed_length = typed_expr.length(data.px(1.0))
   let typed_percentage = typed_expr.pct(data.pct(1.0))

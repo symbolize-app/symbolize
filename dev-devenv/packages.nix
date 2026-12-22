@@ -14,6 +14,7 @@
     git
     perl
     pkg-config
+    symbolize-dprint
     symbolize-nix
     symbolize-python
     tcl
@@ -26,7 +27,6 @@
     symbolize-rust
     sqlfluff
     sqlite-interactive
-    go-task
     unzip
     watchman
     woff2

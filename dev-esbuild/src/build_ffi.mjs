@@ -1,5 +1,5 @@
 import { build as esbuildBuild } from 'esbuild'
-import { readFileSync, existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve as pathResolve } from 'node:path'
 import { List, Result$Error, Result$Ok, toBitArray } from './gleam.mjs'
 
@@ -7,8 +7,8 @@ const resolveBase = Symbol('resolveBase')
 
 function getVendorAliases() {
   try {
-    const root =
-      process.env.DEVENV_ROOT ?? pathResolve(process.cwd(), '..')
+    const root = process.env.DEVENV_ROOT
+      ?? pathResolve(process.cwd(), '..')
     const nodeJsonPath = pathResolve(root, 'vendor/node.json')
     if (existsSync(nodeJsonPath)) {
       const { imports } = JSON.parse(readFileSync(nodeJsonPath, 'utf8'))

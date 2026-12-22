@@ -1,0 +1,52 @@
+{
+  "lineWidth": 75,
+  "indentWidth": 2,
+  "useTabs": false,
+  "newLineKind": "lf",
+  "typescript": {
+    "semiColons": "asi",
+    "quoteStyle": "preferSingle"
+  },
+  "json": {
+    "associations": [
+      "**/.watchmanconfig"
+    ],
+    "trailingCommas": "jsonc"
+  },
+  "markdown": {
+    "textWrap": "never"
+  },
+  "toml": {
+    "cargo.applyConventions": true
+  },
+  "malva": {
+    "printWidth": 75,
+    "indentWidth": 2,
+    "useTabs": false,
+    "lineBreak": "lf",
+    "quotes": "preferSingle"
+  },
+  "markup": {
+    "printWidth": 75,
+    "indentWidth": 2,
+    "useTabs": false,
+    "lineBreak": "lf",
+    "styleIndent": true
+  },
+  "yaml": {
+    "printWidth": 75,
+    "indentWidth": 2,
+    "lineBreak": "lf",
+    "quotes": "preferSingle"
+  },
+  "excludes": [
+    "**/vendor/**",
+    "dev-devenv/node-packages/**",
+    ".devenv/**",
+    ".tmp/**",
+    "build/**",
+    "buck-out/**",
+    "**/*.svg"
+  ],
+  "incremental": true
+}

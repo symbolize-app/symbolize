@@ -1,9 +1,0 @@
-version: '3'
-
-run: when_changed
-
-tasks:
-  update:
-    aliases:
-      - u
-    cmd: devenv update
