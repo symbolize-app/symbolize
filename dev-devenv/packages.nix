@@ -14,7 +14,8 @@
     git
     perl
     pkg-config
-    python3
+    symbolize-nix
+    symbolize-python
     tcl
     symbolize-haskell
     symbolize-node
@@ -29,6 +30,7 @@
     unzip
     watchman
     woff2
-    inputs.nixpkgs-gleam.legacyPackages.${pkgs.system}.gleam
+    zero
+    inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system}.gleam
   ];
 }

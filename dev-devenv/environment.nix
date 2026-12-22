@@ -30,6 +30,7 @@
 
   enterShell = ''
     unset NODE_PATH
+    unset PYTHONPATH
 
     if [ -f "$DEVENV_ROOT/.env" ]; then
       set -a

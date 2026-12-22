@@ -13,4 +13,7 @@ result
 tmp
 /buck-out
 /.buckd
+.pytest_cache
+.ruff_cache
+__pycache__
 vendor

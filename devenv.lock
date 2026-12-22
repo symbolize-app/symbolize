@@ -33,7 +33,7 @@
         "type": "github"
       }
     },
-    "nixpkgs-gleam": {
+    "nixpkgs-unstable": {
       "locked": {
         "lastModified": 1787964612,
         "narHash": "sha256-0N9nghg3nwzX6b6qc77EzjR9cu/Z+UR66FlfsCqiURs=",
@@ -69,7 +69,7 @@
       "inputs": {
         "devenv": "devenv",
         "nixpkgs": "nixpkgs",
-        "nixpkgs-gleam": "nixpkgs-gleam",
+        "nixpkgs-unstable": "nixpkgs-unstable",
         "rust-overlay": "rust-overlay"
       }
     },
