@@ -322,18 +322,25 @@ def dprint_cmd(*, check: bool = True) -> tuple[str, ...]:
   return ('dprint', 'check' if check else 'fmt')
 
 
-def buck_fmt_check_cmd() -> tuple[str, ...]:
-  return ('buck2', 'bxl', '-m', 'debug', 'dev_buck//format.bxl:check')
+def buck_fmt_check_cmd(*, release: bool = False) -> tuple[str, ...]:
+  mode = 'release' if release else 'debug'
+  return ('buck2', 'bxl', '-m', mode, 'dev_buck//format.bxl:check')
 
 
-def buck_fmt_diff_cmd() -> tuple[str, ...]:
-  return ('buck2', 'bxl', '-m', 'debug', 'dev_buck//format.bxl:diff')
+def buck_fmt_diff_cmd(*, release: bool = False) -> tuple[str, ...]:
+  mode = 'release' if release else 'debug'
+  return ('buck2', 'bxl', '-m', mode, 'dev_buck//format.bxl:diff')
 
 
-def apply_buck_fmt_diffs(repo: Path, *, runner: Runner = run_cmd) -> bool:
+def apply_buck_fmt_diffs(
+  repo: Path,
+  *,
+  release: bool = False,
+  runner: Runner = run_cmd,
+) -> bool:
   try:
     proc = subprocess.run(
-      list(buck_fmt_diff_cmd()),
+      list(buck_fmt_diff_cmd(release=release)),
       cwd=repo,
       capture_output=True,
       check=True,
@@ -372,8 +379,9 @@ def apply_buck_fmt_diffs(repo: Path, *, runner: Runner = run_cmd) -> bool:
   return True
 
 
-def buck_lint_cmd() -> tuple[str, ...]:
-  return ('buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check')
+def buck_lint_cmd(*, release: bool = False) -> tuple[str, ...]:
+  mode = 'release' if release else 'debug'
+  return ('buck2', 'bxl', '-m', mode, 'dev_buck//clippy.bxl:check')
 
 
 def js_lint_cmd(*, fix: bool = False) -> tuple[str, ...]:
@@ -422,7 +430,7 @@ def buck_build_cmd(
 
 
 def buck_test_cmd(
-  *, release: bool = True, targets: Sequence[str] = ('//...',)
+  *, release: bool = False, targets: Sequence[str] = ('//...',)
 ) -> tuple[str, ...]:
   mode = 'release' if release else 'debug'
   return ('buck2', 'test', '-m', mode, *targets)

@@ -151,11 +151,13 @@ def test_fix_aborts_on_first_failure(
   capsys: pytest.CaptureFixture[str],
 ) -> None:
   calls: list[list[str]] = []
-  buck_fmt_calls: list[Path] = []
+  buck_fmt_calls: list[tuple[Path, bool]] = []
 
-  def fake_apply(repo: Path, *, runner: Runner) -> bool:
+  def fake_apply(
+    repo: Path, *, release: bool = False, runner: Runner
+  ) -> bool:
     del runner
-    buck_fmt_calls.append(repo)
+    buck_fmt_calls.append((repo, release))
     return True
 
   monkeypatch.setattr('zero.cli.apply_buck_fmt_diffs', fake_apply)
@@ -204,10 +206,13 @@ def test_fix_aborts_on_first_failure(
     ['dprint', 'fmt'],
     ['nixfmt', '--', 'a.nix'],
   ]
-  assert buck_fmt_calls == [shm_repo]
+  assert do_fix_all(shm_repo, release=True, runner=lambda _c, _w: 0)
+  assert buck_fmt_calls == [(shm_repo, False), (shm_repo, True)]
 
-  def fail_apply(_repo: Path, *, runner: Runner) -> bool:
-    del runner
+  def fail_apply(
+    _repo: Path, *, release: bool = False, runner: Runner
+  ) -> bool:
+    del release, runner
     return False
 
   monkeypatch.setattr('zero.cli.apply_buck_fmt_diffs', fail_apply)
@@ -215,8 +220,10 @@ def test_fix_aborts_on_first_failure(
   assert do_fix_fmt(shm_repo, runner=lambda _c, _w: 0) is False
   assert '[FAIL] buck-fmt (' in capsys.readouterr().out
 
-  def raise_apply(_repo: Path, *, runner: Runner) -> bool:
-    del runner
+  def raise_apply(
+    _repo: Path, *, release: bool = False, runner: Runner
+  ) -> bool:
+    del release, runner
     raise ZeroError('diff exploded')
 
   monkeypatch.setattr('zero.cli.apply_buck_fmt_diffs', raise_apply)
@@ -249,7 +256,7 @@ def test_check_non_short_circuit(
   assert do_check_lint(shm_repo, runner=fail_ruff) is False
   assert calls == [
     ['ruff', 'check'],
-    ['buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check'],
+    ['buck2', 'bxl', '-m', 'debug', 'dev_buck//clippy.bxl:check'],
     _ESLINT_CMD,
     ['sqlfluff', 'lint', '--nocolor', '.'],
   ]
@@ -261,6 +268,40 @@ def test_check_non_short_circuit(
     ['dprint', 'check'],
     ['nixfmt', '--check', '--', 'a.nix'],
     ['buck2', 'bxl', '-m', 'debug', 'dev_buck//format.bxl:check'],
+    ['ruff', 'check'],
+    ['buck2', 'bxl', '-m', 'debug', 'dev_buck//clippy.bxl:check'],
+    _ESLINT_CMD,
+    ['sqlfluff', 'lint', '--nocolor', '.'],
+    ['ty', 'check', '--python', sys.prefix, '--error-on-warning'],
+    [
+      'buck2',
+      'run',
+      '-m',
+      'release',
+      '//dev-gen:symbolize-dev-gen-exe',
+      '--',
+      '--check',
+    ],
+    ['buck2', 'build', '-m', 'debug', *_DEBUG_TARGETS],
+    ['buck2', 'test', '-m', 'debug', '//...'],
+    ['pytest', 'zero'],
+    ['pytest', 'proj'],
+  ]
+
+  calls.clear()
+  assert (
+    do_check_all(
+      shm_repo,
+      release=True,
+      runner=lambda cmd, _cwd: calls.append(list(cmd)) or 0,
+    )
+    is True
+  )
+  assert calls == [
+    ['ruff', 'format', '--check'],
+    ['dprint', 'check'],
+    ['nixfmt', '--check', '--', 'a.nix'],
+    ['buck2', 'bxl', '-m', 'release', 'dev_buck//format.bxl:check'],
     ['ruff', 'check'],
     ['buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check'],
     _ESLINT_CMD,
@@ -280,14 +321,6 @@ def test_check_non_short_circuit(
     ['pytest', 'zero'],
     ['pytest', 'proj'],
   ]
-
-  calls.clear()
-  assert (
-    do_check_all(
-      shm_repo, runner=lambda cmd, _cwd: calls.append(list(cmd)) or 0
-    )
-    is True
-  )
 
 
 def test_check_errors_do_not_abort_all(
@@ -323,7 +356,7 @@ def test_check_errors_do_not_abort_all(
     ['dprint', 'check'],
     ['buck2', 'bxl', '-m', 'debug', 'dev_buck//format.bxl:check'],
     ['ruff', 'check'],
-    ['buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check'],
+    ['buck2', 'bxl', '-m', 'debug', 'dev_buck//clippy.bxl:check'],
     _ESLINT_CMD,
     ['sqlfluff', 'lint', '--nocolor', '.'],
     ['ty', 'check', '--python', sys.prefix, '--error-on-warning'],
@@ -336,7 +369,7 @@ def test_check_errors_do_not_abort_all(
       '--',
       '--check',
     ],
-    ['buck2', 'test', '-m', 'release', '//...'],
+    ['buck2', 'test', '-m', 'debug', '//...'],
     ['pytest', 'zero'],
     ['pytest', 'proj'],
   ]
@@ -546,17 +579,29 @@ def test_check_standalone_and_top_level_helpers(
     return 0
 
   assert do_check_gen(shm_repo, runner=rec) is True
+  assert do_check_gen(shm_repo, debug=True, runner=rec) is True
   assert do_check_vendor(shm_repo, runner=rec) is True
+  assert do_check_vendor(shm_repo, debug=True, runner=rec) is True
   assert do_check_licenses(shm_repo, runner=rec) is True
+  assert do_check_licenses(shm_repo, debug=True, runner=rec) is True
   assert (
     do_check_build(shm_repo, runner=rec, discover_targets=_fake_targets)
+    is True
+  )
+  assert (
+    do_check_build(
+      shm_repo,
+      release=True,
+      runner=rec,
+      discover_targets=_fake_targets,
+    )
     is True
   )
   assert do_check_test(shm_repo, runner=rec) is True
   assert (
     do_check_test(
       shm_repo,
-      release=False,
+      release=True,
       targets=('//dev-gen:test',),
       runner=rec,
     )
@@ -575,6 +620,7 @@ def test_check_standalone_and_top_level_helpers(
     is True
   )
   assert do_gen(shm_repo, runner=rec) is True
+  assert do_gen(shm_repo, debug=True, runner=rec) is True
 
   def rc_runner(cmd: Sequence[str], cwd: Path | None) -> int:
     calls.append((list(cmd), cwd))
@@ -609,16 +655,28 @@ def test_check_standalone_and_top_level_helpers(
     'release',
     '//dev-gen:symbolize-dev-gen-exe',
   ]
+  gen_debug = [
+    'buck2',
+    'run',
+    '-m',
+    'debug',
+    '//dev-gen:symbolize-dev-gen-exe',
+  ]
   assert calls == [
     ([*gen_base, '--', '--check'], shm_repo),
+    ([*gen_debug, '--', '--check'], shm_repo),
     ([*gen_base, '--', '--check-vendor'], shm_repo),
+    ([*gen_debug, '--', '--check-vendor'], shm_repo),
     ([*gen_base, '--', '--check-licenses'], shm_repo),
+    ([*gen_debug, '--', '--check-licenses'], shm_repo),
+    (['buck2', 'build', '-m', 'debug', *_DEBUG_TARGETS], shm_repo),
     (['buck2', 'build', '-m', 'release', *_RELEASE_TARGETS], shm_repo),
-    (['buck2', 'test', '-m', 'release', '//...'], shm_repo),
-    (['buck2', 'test', '-m', 'debug', '//dev-gen:test'], shm_repo),
+    (['buck2', 'test', '-m', 'debug', '//...'], shm_repo),
+    (['buck2', 'test', '-m', 'release', '//dev-gen:test'], shm_repo),
     (['buck2', 'build', '-m', 'debug', *_DEBUG_TARGETS], shm_repo),
     (['buck2', 'build', '-m', 'release', *_RELEASE_TARGETS], shm_repo),
     (gen_base, shm_repo),
+    (gen_debug, shm_repo),
     (
       [
         'overmind',
@@ -1084,3 +1142,254 @@ def test_cli_wiring_aliases_run_dev_and_easyrsa(
   res_missing_rsa = runner.invoke(cli, ['easyrsa', 'ca'], obj=shm_repo)
   assert res_missing_rsa.exit_code == 1
   assert 'Failed to run easyrsa:' in res_missing_rsa.output
+
+
+def test_mode_flags_propagation_and_rejection(
+  shm_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  runner = CliRunner()
+  seen: list[tuple[str, bool]] = []
+
+  def fake_build(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('build', release))
+    return True
+
+  def fake_run(
+    _repo: Path,
+    target: str,
+    args: Sequence[str] = (),
+    *,
+    release: bool = False,
+  ) -> int:
+    suffix = f':{" ".join(args)}' if args else ''
+    seen.append((f'run:{target}{suffix}', release))
+    return 0
+
+  def fake_fix_all(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('fix', release))
+    return True
+
+  def fake_fix_fmt(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('fix-fmt', release))
+    return True
+
+  def fake_fix_lint(_repo: Path, **_kwargs: object) -> bool:
+    seen.append(('fix-lint', False))
+    return True
+
+  def fake_check_all(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('check', release))
+    return True
+
+  def fake_check_fmt(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('check-fmt', release))
+    return True
+
+  def fake_check_lint(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('check-lint', release))
+    return True
+
+  def fake_check_build(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('check-build', release))
+    return True
+
+  def fake_check_test(
+    _repo: Path, *, release: bool = False, **_kwargs: object
+  ) -> bool:
+    seen.append(('check-test', release))
+    return True
+
+  monkeypatch.setattr('zero.cli.do_build', fake_build)
+  monkeypatch.setattr('zero.cli.do_run', fake_run)
+  monkeypatch.setattr('zero.cli.do_fix_all', fake_fix_all)
+  monkeypatch.setattr('zero.cli.do_fix_fmt', fake_fix_fmt)
+  monkeypatch.setattr('zero.cli.do_fix_lint', fake_fix_lint)
+  monkeypatch.setattr('zero.cli.do_check_all', fake_check_all)
+  monkeypatch.setattr('zero.cli.do_check_fmt', fake_check_fmt)
+  monkeypatch.setattr('zero.cli.do_check_lint', fake_check_lint)
+  monkeypatch.setattr('zero.cli.do_check_build', fake_check_build)
+  monkeypatch.setattr('zero.cli.do_check_test', fake_check_test)
+
+  for args, expected in (
+    (['build'], ('build', False)),
+    (['build', '--release'], ('build', True)),
+    (['run', 'dev-sim'], ('run:dev-sim', False)),
+    (['run', '--release', 'dev-sim'], ('run:dev-sim', True)),
+    (
+      ['run', '--release', 'dev-sim', '--', '--release'],
+      ('run:dev-sim:--release', True),
+    ),
+    (
+      ['run', '--release', 'dev-sim', '--debug'],
+      ('run:dev-sim:--debug', True),
+    ),
+    (['run', 'dev-sim', '--debug'], ('run:dev-sim:--debug', False)),
+    (['fix'], ('fix', False)),
+    (['fix', '--release'], ('fix', True)),
+    (['fix', 'fmt'], ('fix-fmt', False)),
+    (['fix', 'fmt', '--release'], ('fix-fmt', True)),
+    (['fix', '--release', 'fmt'], ('fix-fmt', True)),
+    (['fix', '--release', 'f'], ('fix-fmt', True)),
+    (['fix', 'lint'], ('fix-lint', False)),
+    (['check'], ('check', False)),
+    (['check', '--release'], ('check', True)),
+    (['check', 'fmt'], ('check-fmt', False)),
+    (['check', 'fmt', '--release'], ('check-fmt', True)),
+    (['check', '--release', 'fmt'], ('check-fmt', True)),
+    (['check', '--release', 'f'], ('check-fmt', True)),
+    (['check', 'lint'], ('check-lint', False)),
+    (['check', 'lint', '--release'], ('check-lint', True)),
+    (['check', '--release', 'lint'], ('check-lint', True)),
+    (['check', '--release', 'l'], ('check-lint', True)),
+    (['check', 'build'], ('check-build', False)),
+    (['check', 'build', '--release'], ('check-build', True)),
+    (['check', '--release', 'build'], ('check-build', True)),
+    (['check', '--release', 'b'], ('check-build', True)),
+    (['check', 'test'], ('check-test', False)),
+    (['check', 'test', '--release'], ('check-test', True)),
+    (['check', '--release', 'test'], ('check-test', True)),
+    (['check', '--release', 't'], ('check-test', True)),
+  ):
+    res = runner.invoke(cli, args, obj=shm_repo)
+    assert res.exit_code == 0, (args, res.output)
+    assert seen[-1] == expected
+
+  for bad_args, err_text in (
+    (['fix', '--release', 'lint'], "'0 fix lint'"),
+    (['fix', '--release', 'l'], "'0 fix lint'"),
+    (['check', '--release', 'type'], "'0 check type'"),
+    (['check', '--release', 'gen'], "'0 check gen'"),
+    (['check', '--release', 'g'], "'0 check gen'"),
+    (['check', '--release', 'vendor'], "'0 check vendor'"),
+    (['check', '--release', 'licenses'], "'0 check licenses'"),
+    (['check', '--release', 'browser'], "'0 check browser'"),
+    (['check', '--release', 'ztest'], "'0 check ztest'"),
+    (['check', '--release', 'ptest'], "'0 check ptest'"),
+  ):
+    res = runner.invoke(cli, bad_args, obj=shm_repo)
+    assert res.exit_code == 1, (bad_args, res.output)
+    assert f"'--release' is not supported for {err_text}." in res.output
+
+  gen_calls: list[list[str]] = []
+
+  def fake_gen_run(
+    cmd: Sequence[str], *, cwd: Path | None, check: bool
+  ) -> subprocess.CompletedProcess[bytes]:
+    assert cwd == shm_repo
+    assert check is False
+    gen_calls.append(list(cmd))
+    return subprocess.CompletedProcess(
+      args=list(cmd), returncode=0, stdout=b'', stderr=b''
+    )
+
+  monkeypatch.setattr('zero.lib.subprocess.run', fake_gen_run)
+  monkeypatch.delenv('ZERO_GEN_MODE', raising=False)
+  assert runner.invoke(cli, ['gen'], obj=shm_repo).exit_code == 0
+  monkeypatch.setenv('ZERO_GEN_MODE', 'debug')
+  assert runner.invoke(cli, ['gen'], obj=shm_repo).exit_code == 0
+  monkeypatch.setenv('ZERO_GEN_MODE', 'release')
+  assert (
+    runner.invoke(cli, ['gen', '--debug'], obj=shm_repo).exit_code == 0
+  )
+  assert runner.invoke(cli, ['check', 'gen'], obj=shm_repo).exit_code == 0
+  assert (
+    runner.invoke(cli, ['check', 'gen', '--debug'], obj=shm_repo).exit_code
+    == 0
+  )
+  assert (
+    runner.invoke(cli, ['check', 'vendor'], obj=shm_repo).exit_code == 0
+  )
+  assert (
+    runner.invoke(
+      cli, ['check', 'vendor', '--debug'], obj=shm_repo
+    ).exit_code
+    == 0
+  )
+  assert (
+    runner.invoke(cli, ['check', 'licenses'], obj=shm_repo).exit_code == 0
+  )
+  assert (
+    runner.invoke(
+      cli, ['check', 'licenses', '--debug'], obj=shm_repo
+    ).exit_code
+    == 0
+  )
+  gen_rel = [
+    'buck2',
+    'run',
+    '-m',
+    'release',
+    '//dev-gen:symbolize-dev-gen-exe',
+  ]
+  gen_dbg = [
+    'buck2',
+    'run',
+    '-m',
+    'debug',
+    '//dev-gen:symbolize-dev-gen-exe',
+  ]
+  assert gen_calls == [
+    gen_rel,
+    gen_dbg,
+    gen_dbg,
+    [*gen_rel, '--', '--check'],
+    [*gen_dbg, '--', '--check'],
+    [*gen_rel, '--', '--check-vendor'],
+    [*gen_dbg, '--', '--check-vendor'],
+    [*gen_rel, '--', '--check-licenses'],
+    [*gen_dbg, '--', '--check-licenses'],
+  ]
+
+  for rejected_args in (
+    ['build', '--debug'],
+    ['fix', '--debug'],
+    ['fix', 'fmt', '--debug'],
+    ['check', '--debug'],
+    ['check', 'fmt', '--debug'],
+    ['check', 'lint', '--debug'],
+    ['check', 'build', '--debug'],
+    ['check', 'test', '--debug'],
+    ['gen', '--release'],
+    ['check', 'gen', '--release'],
+    ['check', 'vendor', '--release'],
+    ['check', 'licenses', '--release'],
+  ):
+    res = runner.invoke(cli, rejected_args, obj=shm_repo)
+    assert res.exit_code == 2, (rejected_args, res.output)
+
+  monkeypatch.setattr('zero.cli.do_run', do_run)
+  res_run_debug = runner.invoke(
+    cli, ['run', '--debug', 'dev-sim'], obj=shm_repo
+  )
+  assert res_run_debug.exit_code == 1, res_run_debug.output
+  assert (
+    "Invalid Buck2 target: '--debug'. Pass -- before target flags."
+    in res_run_debug.output
+  )
+
+  build_help = runner.invoke(
+    cli, ['check', 'build', '--help'], obj=shm_repo
+  )
+  assert build_help.exit_code == 0
+  assert 'debug by default' in build_help.output
+  test_help = runner.invoke(cli, ['check', 'test', '--help'], obj=shm_repo)
+  assert test_help.exit_code == 0
+  assert 'defaults to debug //...' in test_help.output
+  gen_help = runner.invoke(cli, ['gen', '--help'], obj=shm_repo)
+  assert gen_help.exit_code == 0
+  assert 'ZERO_GEN_MODE' in gen_help.output
+  assert '--debug' in gen_help.output

@@ -41,16 +41,16 @@ The wrapper injects `--plugins` (before `--` when present) for `fmt`, `check`, `
 
 ## Environment variables
 
-- `ZERO_GEN_MODE`: Buck2 mode passed to `//dev-gen:symbolize-dev-gen-exe` by `0 gen` and `0 check` `gen`/`vendor`/`licenses`, and to `buck2 build -m <mode> --show-output` for four `vendor//` targets (`better-sqlite3-11.1.2:better-sqlite3`, `esbuild-0.19.5:esbuild`, `esbuild-0.19.5:main.js`, `puppeteer-25.9.0:injected`) by `dev-node-loader/register.mjs` (loaded via `NODE_OPTIONS` in `dev-devenv/environment.nix`). Both `zero/lib.py`'s `gen_mode()` and `dev-node-loader/register.mjs` default to `release` when unset or empty; `dev-devenv/environment.nix` exports `release`.
+- `ZERO_GEN_MODE`: Buck2 mode passed to `//dev-gen:symbolize-dev-gen-exe` by `0 gen` and `0 check` `gen`/`vendor`/`licenses` when `--debug` is not passed, and to `buck2 build -m <mode> --show-output` for four `vendor//` targets (`better-sqlite3-11.1.2:better-sqlite3`, `esbuild-0.19.5:esbuild`, `esbuild-0.19.5:main.js`, `puppeteer-25.9.0:injected`) by `dev-node-loader/register.mjs` (loaded via `NODE_OPTIONS` in `dev-devenv/environment.nix`). Both `zero/lib.py`'s `gen_mode()` and `dev-node-loader/register.mjs` default to `release` when unset or empty; `dev-devenv/environment.nix` exports `release`.
 - `ZERO_WATCHMAN_CLIENT_MODE`: Buck2 mode exported by `dev-devenv/environment.nix` (as `release`) and expanded by Overmind in `Procfile` (generated from `Procfile.in`) when launching `//dev-watchman-client`.
 - `EASYRSA_PKI`: PKI directory path exported by `dev-devenv/environment.nix` (as `${config.devenv.root}/.pki`) and read by `easyrsa_pki_dir()`. Relative paths resolve against the repository root; when unset, empty, or whitespace-only, it defaults to `.pki/`.
 
 ## Workflow commands
 
-- `0 build` (`0 b`): queries Buck2 targets dynamically via `buck2 uquery` (`kind("^(rust_binary|haskell_binary|haskell_test)$", //...) + attrfilter(mode, "<development|production>", kind("^_esbuild_manifest$", //...))`, selecting `development` for `--debug`, the default, and `production` for `--release`), then runs `buck2 build -m <mode> <targets...>`, emitting timed `build`.
-- `0 gen` (`0 g`): runs `buck2 run -m <ZERO_GEN_MODE> //dev-gen:symbolize-dev-gen-exe`, emitting timed `gen`.
+- `0 build [--release]` (`0 b`): defaults to debug mode (`--release` selects release); queries Buck2 targets dynamically via `buck2 uquery` (`kind("^(rust_binary|haskell_binary|haskell_test)$", //...) + attrfilter(mode, "<development|production>", kind("^_esbuild_manifest$", //...))`, selecting `development` by default and `production` for `--release`), then runs `buck2 build -m <mode> <targets...>`, emitting timed `build`.
+- `0 gen [--debug]` (`0 g`): runs `buck2 run -m <mode> //dev-gen:symbolize-dev-gen-exe`, defaulting to `ZERO_GEN_MODE` (or `release` when unset/empty) and overriding to `debug` when `--debug` is passed; emits timed `gen`.
 - `0 dev` (`0 d`): discovers processes in `Procfile` whose command mentions `watchman` (`procfile_watchman_processes`) and runs `overmind start --no-port` with `--auto-restart=<names>` when any match.
-- `0 run [--release|--debug] <target> [args...]`: defaults to `--debug`, normalizes `<target>` (prefixing `//` unless it starts with `//`, `root//`, or `@`; rejecting empty targets and targets starting with `-` with `ZeroError` — pass `--` before target flags), and runs `buck2 run -m <mode> <target> [-- <args...>]`. Unknown options after `<target>` pass through verbatim via `ignore_unknown_options` and `click.UNPROCESSED`; forwarding `--help` to the target requires `--` (`0 run <target> -- --help`).
+- `0 run [--release] <target> [args...]`: defaults to debug mode (`--release` selects release), normalizes `<target>` (prefixing `//` unless it starts with `//`, `root//`, or `@`; rejecting empty targets and targets starting with `-` with `ZeroError` — pass `--` before target flags), and runs `buck2 run -m <mode> <target> [-- <args...>]`. Unknown options after `<target>` pass through verbatim via `ignore_unknown_options` and `click.UNPROCESSED`; forwarding `--help` or `--release` to the target requires `--` (`0 run <target> -- --help`).
 - `0 easyrsa`: manages local PKI certificates under `EASYRSA_PKI` (default `.pki/`) with three subcommands:
   - `init`: runs `easyrsa init-pki` (`easyrsa-init`) if the PKI path is not an existing directory.
   - `ca`: probes `easyrsa show-ca` via `probe_cmd` (succeeding immediately on exit `0` and raising `ZeroError` on `OSError` such as a missing `easyrsa` binary); otherwise runs `init` and `easyrsa build-ca` (`easyrsa-ca`).
@@ -59,17 +59,17 @@ The wrapper injects `--plugins` (before `--` when present) for `fmt`, `check`, `
 
 ## Fixes
 
-`0 fix` (`0 f`) runs `0 fix lint` followed by `0 fix fmt`. Each underlying step emits a timed `[PASS]` or `[FAIL]` status line and aborts on the first failure. When all steps pass, the commands emit `[PASS] fix-lint`, `[PASS] fix-fmt`, or `[PASS] fix`.
+`0 fix [--release]` (`0 f`) runs `0 fix lint` followed by `0 fix fmt`. Buck2 formatting steps default to debug mode; `--release` applies to `0 fix` and `0 fix fmt` (passing `0 fix --release fmt` propagates to `fmt`, while `0 fix --release lint` fails with `ZeroError`). Each underlying step emits a timed `[PASS]` or `[FAIL]` status line and aborts on the first failure. When all steps pass, the commands emit `[PASS] fix-lint`, `[PASS] fix-fmt`, or `[PASS] fix`.
 
 - `0 fix lint` (`0 f l`) runs in order (fail-fast):
   1. `py-lint`: `ruff check --fix` (scoped to `zero/` and `proj/` by `pyproject.toml`).
   2. `js-lint`: `eslint --config dev-eslint/index.json --cache --cache-location build/eslint-cache --ignore-path .gitignore --max-warnings 0 --ext js,cjs,mjs --fix`.
   3. `sql-lint`: `sqlfluff fix --nocolor --force .`.
-- `0 fix fmt` (`0 f f`) runs in order (fail-fast):
+- `0 fix fmt [--release]` (`0 f f`) runs in order (fail-fast):
   1. `py-fmt`: `ruff format` (scoped to `zero/` and `proj/` by `pyproject.toml`).
   2. `dprint`: `dprint fmt`.
   3. `nix-fmt`: `nixfmt -- <paths>` across first-party `.nix` files discovered via [checks and tests: file discovery](checks.md#file-discovery) when any exist. If `nix_files` raises `ZeroError`, `0 fix fmt` emits `[FAIL] nix-fmt` after `dprint` and aborts before `buck-fmt`, exiting non-zero.
-  4. `buck-fmt`: `apply_buck_fmt_diffs`, which runs `buck2 bxl -m debug dev_buck//format.bxl:diff`, resolves each returned diff path against the repository root, deduplicates by resolved path preserving first-seen order, and applies non-empty existing regular files via `git apply --`.
+  4. `buck-fmt`: `apply_buck_fmt_diffs`, which runs `buck2 bxl -m <mode> dev_buck//format.bxl:diff` (`debug` by default, `release` with `--release`), resolves each returned diff path against the repository root, deduplicates by resolved path preserving first-seen order, and applies non-empty existing regular files via `git apply --`.
 
 ## Project command boundary
 
