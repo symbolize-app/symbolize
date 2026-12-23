@@ -82,6 +82,10 @@ Common commands are listed below; run `0 --help` or see [Command plane](zero/REA
 - `0 clean` — clean Buck2 outputs and remove `build/eslint-cache`
 - `0 proj` (`0 p`) — manage project state (see [Project system](proj/README.md))
 
+## Continuous integration
+
+Buildkite is the pull-request merge gate, running `0 check` via `.buildkite/ci-check.sh`. See [Buildkite CI](.buildkite/README.md) for pipeline identity, caching, and build inspection.
+
 ## License
 
 This project is licensed under the terms of the [MIT license](LICENSE-MIT) and the [Apache License (Version 2.0)](LICENSE-APACHE), at your option.

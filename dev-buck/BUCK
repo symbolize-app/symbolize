@@ -71,3 +71,9 @@ export_file(
     visibility = ["PUBLIC"],
 )
 
+load(":platforms.bzl", "ci_execution_platform")
+
+ci_execution_platform(
+    name = "ci_execution_platform",
+    visibility = ["PUBLIC"],
+)

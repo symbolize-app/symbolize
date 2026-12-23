@@ -13,4 +13,11 @@ final: prev:
       final.symbolize-node-packages."eslint-8.56.0"
     ];
   };
+  symbolize-node-ci = final.symlinkJoin {
+    name = "symbolize-node-ci";
+    paths = [
+      final.nodejs_22
+      final.symbolize-node-packages."eslint-8.56.0"
+    ];
+  };
 }

@@ -12,4 +12,13 @@ final: prev:
       final.haskell.packages.ghc98.ormolu
     ];
   };
+  symbolize-haskell-ci = final.symlinkJoin {
+    name = "symbolize-haskell-ci";
+    paths = [
+      final.zlib
+      final.haskell.compiler.ghc98
+      final.haskell.packages.ghc98.hlint
+      final.haskell.packages.ghc98.ormolu
+    ];
+  };
 }

@@ -1,0 +1,11 @@
+steps:
+  - label: ':nix: Check'
+    key: 'check'
+    command: './.buildkite/ci-check.sh'
+    agents:
+      queue: 'default'
+    cache:
+      paths:
+        - '.nix-cache'
+        - '.buck-cache'
+      name: 'symbolize'

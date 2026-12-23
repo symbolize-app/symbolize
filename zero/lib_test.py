@@ -801,7 +801,7 @@ def test_workflow_command_builders(
     'buck2',
     'bxl',
     '-m',
-    'debug',
+    'release',
     'dev_buck//clippy.bxl:check',
   )
   assert js_lint_cmd() == (
