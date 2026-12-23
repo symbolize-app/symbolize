@@ -95,6 +95,14 @@ class AliasedGroup(click.Group):
     target = self._aliases.get(cmd_name, cmd_name)
     return super().get_command(ctx, target)
 
+  def resolve_command(
+    self, ctx: click.Context, args: list[str]
+  ) -> tuple[str | None, click.Command | None, list[str]]:
+    cmd_name, cmd, rest = super().resolve_command(ctx, args)
+    if cmd is not None and cmd_name is not None:
+      return self._aliases.get(cmd_name, cmd_name), cmd, rest
+    return cmd_name, cmd, rest
+
   def _aliases_for(self, target: str) -> tuple[str, ...]:
     return tuple(
       alias for alias, mapped in self._aliases.items() if mapped == target
@@ -195,10 +203,15 @@ def _resolve_fmt_steps(
   return pre_steps, None
 
 
-def do_fix_fmt(repo: Path, runner: Runner = run_cmd) -> bool:
+def do_fix_fmt(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  release: bool = False,
+) -> bool:
   def _buck_fmt() -> bool:
     try:
-      return apply_buck_fmt_diffs(repo, runner=runner)
+      return apply_buck_fmt_diffs(repo, release=release, runner=runner)
     except ZeroError as err:
       click.echo(f'Error: {err}', err=True)
       return False
@@ -226,16 +239,26 @@ def do_fix_lint(repo: Path, runner: Runner = run_cmd) -> bool:
   )
 
 
-def do_fix_all(repo: Path, runner: Runner = run_cmd) -> bool:
+def do_fix_all(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  release: bool = False,
+) -> bool:
   return timed_step(
     'fix',
-    lambda: do_fix_lint(repo, runner) and do_fix_fmt(repo, runner),
+    lambda: (
+      do_fix_lint(repo, runner)
+      and do_fix_fmt(repo, runner, release=release)
+    ),
   )
 
 
 def do_check_fmt(
   repo: Path,
   runner: Runner = run_cmd,
+  *,
+  release: bool = False,
 ) -> bool:
   def _step() -> bool:
     pre_steps, nix_err = _resolve_fmt_steps(repo, check=True)
@@ -245,7 +268,7 @@ def do_check_fmt(
       ok = False
     if not run_timed_cmd(
       'buck-fmt',
-      list(buck_fmt_check_cmd()),
+      list(buck_fmt_check_cmd(release=release)),
       cwd=repo,
       runner=runner,
     ):
@@ -255,10 +278,15 @@ def do_check_fmt(
   return timed_step('check-fmt', _step)
 
 
-def do_check_lint(repo: Path, runner: Runner = run_cmd) -> bool:
+def do_check_lint(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  release: bool = False,
+) -> bool:
   steps: list[tuple[str, Sequence[str]]] = [
     ('py-lint', py_lint_cmd()),
-    ('buck-lint', buck_lint_cmd()),
+    ('buck-lint', buck_lint_cmd(release=release)),
     ('js-lint', js_lint_cmd()),
     ('sql-lint', sql_lint_cmd()),
   ]
@@ -277,10 +305,16 @@ def do_check_type(repo: Path, runner: Runner = run_cmd) -> bool:
   )
 
 
-def do_check_gen(repo: Path, runner: Runner = run_cmd) -> bool:
+def do_check_gen(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  debug: bool = False,
+) -> bool:
+  mode = 'debug' if debug else None
   return run_timed_cmd(
     'gen',
-    list(dev_gen_cmd('--check')),
+    list(dev_gen_cmd('--check', mode=mode)),
     cwd=repo,
     runner=runner,
   )
@@ -290,13 +324,14 @@ def do_check_build(
   repo: Path,
   runner: Runner = run_cmd,
   *,
+  release: bool = False,
   discover_targets: Callable[
     [Path, bool], Sequence[str]
   ] = _default_build_targets,
 ) -> bool:
   return do_build(
     repo,
-    release=True,
+    release=release,
     runner=runner,
     discover_targets=discover_targets,
   )
@@ -305,7 +340,7 @@ def do_check_build(
 def do_check_test(
   repo: Path,
   *,
-  release: bool = True,
+  release: bool = False,
   targets: Sequence[str] = ('//...',),
   runner: Runner = run_cmd,
 ) -> bool:
@@ -318,19 +353,31 @@ def do_check_test(
   )
 
 
-def do_check_vendor(repo: Path, runner: Runner = run_cmd) -> bool:
+def do_check_vendor(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  debug: bool = False,
+) -> bool:
+  mode = 'debug' if debug else None
   return run_timed_cmd(
     'vendor',
-    list(dev_gen_cmd('--check-vendor')),
+    list(dev_gen_cmd('--check-vendor', mode=mode)),
     cwd=repo,
     runner=runner,
   )
 
 
-def do_check_licenses(repo: Path, runner: Runner = run_cmd) -> bool:
+def do_check_licenses(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  debug: bool = False,
+) -> bool:
+  mode = 'debug' if debug else None
   return run_timed_cmd(
     'licenses',
-    list(dev_gen_cmd('--check-licenses')),
+    list(dev_gen_cmd('--check-licenses', mode=mode)),
     cwd=repo,
     runner=runner,
   )
@@ -415,10 +462,16 @@ def do_build(
   return timed_step('build', _step)
 
 
-def do_gen(repo: Path, runner: Runner = run_cmd) -> bool:
+def do_gen(
+  repo: Path,
+  runner: Runner = run_cmd,
+  *,
+  debug: bool = False,
+) -> bool:
+  mode = 'debug' if debug else None
   return run_timed_cmd(
     'gen',
-    list(dev_gen_cmd()),
+    list(dev_gen_cmd(mode=mode)),
     cwd=repo,
     runner=runner,
   )
@@ -570,15 +623,28 @@ def do_check_pytest(
   return timed_step(suite, _step)
 
 
-def do_check_all(repo: Path, *, runner: Runner = run_cmd) -> bool:
+_FIX_RELEASE_SUBCOMMANDS = frozenset({'fmt'})
+_CHECK_RELEASE_SUBCOMMANDS = frozenset({'fmt', 'lint', 'build', 'test'})
+
+
+def _effective_release(ctx: click.Context, release: bool) -> bool:
+  return release or bool(ctx.parent and ctx.parent.params.get('release'))
+
+
+def do_check_all(
+  repo: Path,
+  *,
+  release: bool = False,
+  runner: Runner = run_cmd,
+) -> bool:
   def _step() -> bool:
     checks: list[Callable[[], bool]] = [
-      lambda: do_check_fmt(repo, runner=runner),
-      lambda: do_check_lint(repo, runner=runner),
+      lambda: do_check_fmt(repo, runner=runner, release=release),
+      lambda: do_check_lint(repo, runner=runner, release=release),
       lambda: do_check_type(repo, runner=runner),
       lambda: do_check_gen(repo, runner=runner),
-      lambda: do_check_build(repo, runner=runner),
-      lambda: do_check_test(repo, runner=runner),
+      lambda: do_check_build(repo, runner=runner, release=release),
+      lambda: do_check_test(repo, release=release, runner=runner),
       lambda: do_check_pytest('ztest', repo, runner=runner),
       lambda: do_check_pytest('ptest', repo, runner=runner),
     ]
@@ -629,9 +695,10 @@ cli.add_command(project_group, name='proj')
   short_help='Build Buck2 targets.',
 )
 @click.option(
-  '--release/--debug',
+  '--release',
+  is_flag=True,
   default=False,
-  help='Build Buck2 targets in release or debug mode.',
+  help='Build Buck2 targets in release mode.',
 )
 @click.pass_context
 def build_cmd(ctx: click.Context, release: bool) -> None:
@@ -640,12 +707,20 @@ def build_cmd(ctx: click.Context, release: bool) -> None:
 
 @cli.command(
   'gen',
-  help='Run dev-gen code generation.',
+  help=(
+    'Run dev-gen code generation (release or ZERO_GEN_MODE by default).'
+  ),
   short_help='Run code generation.',
 )
+@click.option(
+  '--debug',
+  is_flag=True,
+  default=False,
+  help='Run dev-gen in debug mode (overrides ZERO_GEN_MODE).',
+)
 @click.pass_context
-def gen_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_gen(_repo(ctx)))
+def gen_cmd(ctx: click.Context, debug: bool) -> None:
+  _exit_on_fail(do_gen(_repo(ctx), debug=debug))
 
 
 @cli.command(
@@ -663,14 +738,18 @@ def dev_cmd(ctx: click.Context) -> None:
 @cli.command(
   'run',
   context_settings={'ignore_unknown_options': True},
-  help='Run a Buck2 target with optional trailing arguments.',
+  help=(
+    'Run a Buck2 target with optional trailing arguments '
+    '(debug by default).'
+  ),
   short_help='Run a Buck2 target.',
 )
 @click.argument('target')
 @click.option(
-  '--release/--debug',
+  '--release',
+  is_flag=True,
   default=False,
-  help='Run the Buck2 target in release or debug mode.',
+  help='Run the Buck2 target in release mode.',
 )
 @click.argument('args', nargs=-1, type=click.UNPROCESSED)
 @click.pass_context
@@ -739,22 +818,46 @@ def clean_cmd(ctx: click.Context) -> None:
   cls=AliasedGroup,
   aliases={'f': 'fmt', 'l': 'lint'},
   invoke_without_command=True,
-  help='Apply lint fixes and format the codebase.',
+  help=(
+    'Apply lint fixes and format the codebase '
+    '(debug Buck2 mode by default).'
+  ),
+)
+@click.option(
+  '--release',
+  is_flag=True,
+  default=False,
+  help='Run Buck2 formatting steps in release mode.',
 )
 @click.pass_context
-def fix_group(ctx: click.Context) -> None:
+def fix_group(ctx: click.Context, release: bool) -> None:
   if ctx.invoked_subcommand is None:
-    _exit_on_fail(do_fix_all(_repo(ctx)))
+    _exit_on_fail(do_fix_all(_repo(ctx), release=release))
+  elif release and ctx.invoked_subcommand not in _FIX_RELEASE_SUBCOMMANDS:
+    raise ZeroError(
+      f"'--release' is not supported for '0 fix {ctx.invoked_subcommand}'."
+    )
 
 
 @fix_group.command(
   'fmt',
-  help='Format Python, dprint, Nix, and Buck2-managed files.',
+  help=(
+    'Format Python, dprint, Nix, and Buck2-managed files '
+    '(debug Buck2 mode by default).'
+  ),
   short_help='Format repository files.',
 )
+@click.option(
+  '--release',
+  is_flag=True,
+  default=False,
+  help='Run Buck2 formatting in release mode.',
+)
 @click.pass_context
-def fix_fmt_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_fix_fmt(_repo(ctx)))
+def fix_fmt_cmd(ctx: click.Context, release: bool) -> None:
+  _exit_on_fail(
+    do_fix_fmt(_repo(ctx), release=_effective_release(ctx, release))
+  )
 
 
 @fix_group.command(
@@ -778,32 +881,70 @@ def fix_lint_cmd(ctx: click.Context) -> None:
     't': 'test',
   },
   invoke_without_command=True,
-  help='Run repository checks (all checks when no subcommand is given).',
+  help=(
+    'Run repository checks (all checks when no subcommand is given; '
+    'debug Buck2 mode by default).'
+  ),
+)
+@click.option(
+  '--release',
+  is_flag=True,
+  default=False,
+  help='Run Buck2 check steps in release mode.',
 )
 @click.pass_context
-def check_group(ctx: click.Context) -> None:
+def check_group(ctx: click.Context, release: bool) -> None:
   if ctx.invoked_subcommand is None:
-    _exit_on_fail(do_check_all(_repo(ctx)))
+    _exit_on_fail(do_check_all(_repo(ctx), release=release))
+  elif (
+    release and ctx.invoked_subcommand not in _CHECK_RELEASE_SUBCOMMANDS
+  ):
+    raise ZeroError(
+      "'--release' is not supported for "
+      f"'0 check {ctx.invoked_subcommand}'."
+    )
 
 
 @check_group.command(
   'fmt',
-  help='Check Python, dprint, Nix, and Buck2-managed formatting.',
+  help=(
+    'Check Python, dprint, Nix, and Buck2-managed formatting '
+    '(debug Buck2 mode by default).'
+  ),
   short_help='Check formatting.',
 )
+@click.option(
+  '--release',
+  is_flag=True,
+  default=False,
+  help='Run Buck2 format checks in release mode.',
+)
 @click.pass_context
-def check_fmt_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_check_fmt(_repo(ctx)))
+def check_fmt_cmd(ctx: click.Context, release: bool) -> None:
+  _exit_on_fail(
+    do_check_fmt(_repo(ctx), release=_effective_release(ctx, release))
+  )
 
 
 @check_group.command(
   'lint',
-  help='Run Ruff, Buck2 clippy, ESLint, and SQLFluff lint checks.',
+  help=(
+    'Run Ruff, Buck2 clippy, ESLint, and SQLFluff lint checks '
+    '(debug Buck2 mode by default).'
+  ),
   short_help='Run lint checks.',
 )
+@click.option(
+  '--release',
+  is_flag=True,
+  default=False,
+  help='Run Buck2 clippy in release mode.',
+)
 @click.pass_context
-def check_lint_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_check_lint(_repo(ctx)))
+def check_lint_cmd(ctx: click.Context, release: bool) -> None:
+  _exit_on_fail(
+    do_check_lint(_repo(ctx), release=_effective_release(ctx, release))
+  )
 
 
 @check_group.command(
@@ -817,33 +958,51 @@ def check_type_cmd(ctx: click.Context) -> None:
 
 @check_group.command(
   'gen',
-  help='Verify generated files, vendor closures, and licenses.',
+  help=(
+    'Verify generated files, vendor closures, and licenses '
+    '(release or ZERO_GEN_MODE by default).'
+  ),
   short_help='Check generated files.',
 )
+@click.option(
+  '--debug',
+  is_flag=True,
+  default=False,
+  help='Run dev-gen in debug mode (overrides ZERO_GEN_MODE).',
+)
 @click.pass_context
-def check_gen_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_check_gen(_repo(ctx)))
+def check_gen_cmd(ctx: click.Context, debug: bool) -> None:
+  _exit_on_fail(do_check_gen(_repo(ctx), debug=debug))
 
 
 @check_group.command(
   'build',
-  help='Build Buck2 workspace targets in release mode.',
-  short_help='Build release targets.',
+  help='Build Buck2 workspace targets (debug by default).',
+  short_help='Build Buck2 targets.',
+)
+@click.option(
+  '--release',
+  is_flag=True,
+  default=False,
+  help='Build Buck2 targets in release mode.',
 )
 @click.pass_context
-def check_build_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_check_build(_repo(ctx)))
+def check_build_cmd(ctx: click.Context, release: bool) -> None:
+  _exit_on_fail(
+    do_check_build(_repo(ctx), release=_effective_release(ctx, release))
+  )
 
 
 @check_group.command(
   'test',
-  help='Run Buck2 tests (defaults to release //...).',
+  help='Run Buck2 tests (defaults to debug //...).',
   short_help='Run Buck2 tests.',
 )
 @click.option(
-  '--release/--debug',
-  default=True,
-  help='Run Buck2 tests in release or debug mode.',
+  '--release',
+  is_flag=True,
+  default=False,
+  help='Run Buck2 tests in release mode.',
 )
 @click.argument('targets', nargs=-1)
 @click.pass_context
@@ -853,7 +1012,7 @@ def check_test_cmd(
   _exit_on_fail(
     do_check_test(
       _repo(ctx),
-      release=release,
+      release=_effective_release(ctx, release),
       targets=targets or ('//...',),
     )
   )
@@ -861,22 +1020,40 @@ def check_test_cmd(
 
 @check_group.command(
   'vendor',
-  help='Run standalone dev-gen vendor closure checks.',
+  help=(
+    'Run standalone dev-gen vendor closure checks '
+    '(release or ZERO_GEN_MODE by default).'
+  ),
   short_help='Check vendor closure.',
 )
+@click.option(
+  '--debug',
+  is_flag=True,
+  default=False,
+  help='Run dev-gen in debug mode (overrides ZERO_GEN_MODE).',
+)
 @click.pass_context
-def check_vendor_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_check_vendor(_repo(ctx)))
+def check_vendor_cmd(ctx: click.Context, debug: bool) -> None:
+  _exit_on_fail(do_check_vendor(_repo(ctx), debug=debug))
 
 
 @check_group.command(
   'licenses',
-  help='Run standalone dev-gen third-party license checks.',
+  help=(
+    'Run standalone dev-gen third-party license checks '
+    '(release or ZERO_GEN_MODE by default).'
+  ),
   short_help='Check vendor licenses.',
 )
+@click.option(
+  '--debug',
+  is_flag=True,
+  default=False,
+  help='Run dev-gen in debug mode (overrides ZERO_GEN_MODE).',
+)
 @click.pass_context
-def check_licenses_cmd(ctx: click.Context) -> None:
-  _exit_on_fail(do_check_licenses(_repo(ctx)))
+def check_licenses_cmd(ctx: click.Context, debug: bool) -> None:
+  _exit_on_fail(do_check_licenses(_repo(ctx), debug=debug))
 
 
 @check_group.command(

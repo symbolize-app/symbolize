@@ -119,7 +119,7 @@ nix copy --quiet --to "$CACHE_URI?compression=zstd&parallel-compression=true" \
 echo "--- :nix: Nix cache size after sync"
 report_cache_size "$CACHE_DIR"
 
-echo "+++ :symbolize: Running 0 check"
+echo "+++ :symbolize: Running 0 check --release"
 mkdir -p "$BUCK_CACHE_DIR"
 echo "--- :buck2: Buck2 cache size before 0 check"
 report_cache_size "$BUCK_CACHE_DIR"
@@ -213,7 +213,7 @@ devenv --no-tui --profile ci \
 
     buck2 kill >/dev/null 2>&1 || true
 
-    0 check || check_status=$?
+    0 check --release || check_status=$?
     exit "$check_status"
   ' _ "$BUCK_CACHE_DIR" "$BAZEL_REMOTE_LOG" "$BAZEL_REMOTE_PID_FILE" || CHECK_STATUS=$?
 

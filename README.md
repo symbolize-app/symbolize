@@ -72,19 +72,19 @@ Chrome & Firefox:
 
 Common commands are listed below; run `0 --help` or see [Command plane](zero/README.md) for the full list.
 
-- `0 check` (`0 c`) — run grouped validation checks
-- `0 fix` (`0 f`) — apply lint fixes and format the codebase
-- `0 build` (`0 b`) — build Buck2 workspace targets (`--release` for release mode)
-- `0 gen` (`0 g`) — run `dev-gen` code generation
+- `0 check` (`0 c`) — run grouped validation checks (debug Buck2 mode by default; `--release` for release mode)
+- `0 fix` (`0 f`) — apply lint fixes and format the codebase (debug Buck2 mode by default; `--release` for release mode)
+- `0 build` (`0 b`) — build Buck2 workspace targets (debug by default; `--release` for release mode)
+- `0 gen` (`0 g`) — run `dev-gen` code generation (release or `ZERO_GEN_MODE` by default; `--debug` for debug mode)
 - `0 dev` (`0 d`) — start the Overmind local development environment
-- `0 run <target>` — run a Buck2 target with optional trailing arguments
+- `0 run <target>` — run a Buck2 target with optional trailing arguments (debug by default; `--release` for release mode)
 - `0 easyrsa` — manage local development Easy-RSA PKI certificates
 - `0 clean` — clean Buck2 outputs and remove `build/eslint-cache`
 - `0 proj` (`0 p`) — manage project state (see [Project system](proj/README.md))
 
 ## Continuous integration
 
-Buildkite is the pull-request merge gate, running `0 check` via `.buildkite/ci-check.sh`. See [Buildkite CI](.buildkite/README.md) for pipeline identity, caching, and build inspection.
+Buildkite is the pull-request merge gate, running `0 check --release` via `.buildkite/ci-check.sh`. See [Buildkite CI](.buildkite/README.md) for pipeline identity, caching, and build inspection.
 
 ## License
 

@@ -566,6 +566,8 @@ def test_apply_buck_fmt_diffs(
     ]
   )
 
+  diff_cmds: list[list[str]] = []
+
   def fake_run(
     cmd: Sequence[str],
     *,
@@ -573,7 +575,11 @@ def test_apply_buck_fmt_diffs(
     capture_output: bool = False,
     check: bool = False,
   ) -> subprocess.CompletedProcess[bytes]:
-    if list(cmd) == list(buck_fmt_diff_cmd()):
+    if list(cmd) in (
+      list(buck_fmt_diff_cmd()),
+      list(buck_fmt_diff_cmd(release=True)),
+    ):
+      diff_cmds.append(list(cmd))
       assert cwd == repo
       assert capture_output is True
       assert check is True
@@ -599,7 +605,18 @@ def test_apply_buck_fmt_diffs(
     return 0
 
   assert apply_buck_fmt_diffs(repo, runner=rec_runner) is True
-  assert seen_cmds == [(['git', 'apply', '--', diff_rel], repo)]
+  assert (
+    apply_buck_fmt_diffs(repo, release=True, runner=rec_runner) is True
+  )
+  assert seen_cmds == [
+    (['git', 'apply', '--', diff_rel], repo),
+    (['git', 'apply', '--', diff_rel], repo),
+  ]
+  assert diff_cmds == [
+    list(buck_fmt_diff_cmd(release=False)),
+    list(buck_fmt_diff_cmd(release=False)),
+    list(buck_fmt_diff_cmd(release=True)),
+  ]
 
   target.write_text('hello\n', encoding='utf-8')
   assert apply_buck_fmt_diffs(repo, runner=lambda _c, _w: 1) is False
@@ -790,6 +807,13 @@ def test_workflow_command_builders(
     'debug',
     'dev_buck//format.bxl:check',
   )
+  assert buck_fmt_check_cmd(release=True) == (
+    'buck2',
+    'bxl',
+    '-m',
+    'release',
+    'dev_buck//format.bxl:check',
+  )
   assert buck_fmt_diff_cmd() == (
     'buck2',
     'bxl',
@@ -797,7 +821,21 @@ def test_workflow_command_builders(
     'debug',
     'dev_buck//format.bxl:diff',
   )
+  assert buck_fmt_diff_cmd(release=True) == (
+    'buck2',
+    'bxl',
+    '-m',
+    'release',
+    'dev_buck//format.bxl:diff',
+  )
   assert buck_lint_cmd() == (
+    'buck2',
+    'bxl',
+    '-m',
+    'debug',
+    'dev_buck//clippy.bxl:check',
+  )
+  assert buck_lint_cmd(release=True) == (
     'buck2',
     'bxl',
     '-m',
@@ -857,7 +895,7 @@ def test_workflow_command_builders(
 
   with pytest.raises(ZeroError, match='must not be empty'):
     buck_build_cmd(())
-  assert buck_build_cmd(('root//dev-sim:sim',), release=False) == (
+  assert buck_build_cmd(('root//dev-sim:sim',)) == (
     'buck2',
     'build',
     '-m',
@@ -871,12 +909,12 @@ def test_workflow_command_builders(
     'release',
     'root//dev-sim:sim',
   )
-  assert buck_test_cmd() == ('buck2', 'test', '-m', 'release', '//...')
-  assert buck_test_cmd(release=False, targets=('//dev-gen:test',)) == (
+  assert buck_test_cmd() == ('buck2', 'test', '-m', 'debug', '//...')
+  assert buck_test_cmd(release=True, targets=('//dev-gen:test',)) == (
     'buck2',
     'test',
     '-m',
-    'debug',
+    'release',
     '//dev-gen:test',
   )
 
