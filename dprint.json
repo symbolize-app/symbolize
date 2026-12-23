@@ -42,7 +42,9 @@
   "excludes": [
     "**/vendor/**",
     "dev-devenv/node-packages/**",
+    ".buck-cache/**",
     ".devenv/**",
+    ".nix-cache/**",
     ".tmp/**",
     "build/**",
     "buck-out/**",

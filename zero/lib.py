@@ -373,7 +373,7 @@ def apply_buck_fmt_diffs(repo: Path, *, runner: Runner = run_cmd) -> bool:
 
 
 def buck_lint_cmd() -> tuple[str, ...]:
-  return ('buck2', 'bxl', '-m', 'debug', 'dev_buck//clippy.bxl:check')
+  return ('buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check')
 
 
 def js_lint_cmd(*, fix: bool = False) -> tuple[str, ...]:

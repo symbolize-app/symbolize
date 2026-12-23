@@ -1,8 +1,11 @@
 {
   "ignore_dirs": [
+    ".buck-cache",
+    ".buckconfig.local",
     ".devenv",
     ".env",
     ".font",
+    ".nix-cache",
     ".pki",
     ".tantivy",
     ".tmp",

@@ -249,7 +249,7 @@ def test_check_non_short_circuit(
   assert do_check_lint(shm_repo, runner=fail_ruff) is False
   assert calls == [
     ['ruff', 'check'],
-    ['buck2', 'bxl', '-m', 'debug', 'dev_buck//clippy.bxl:check'],
+    ['buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check'],
     _ESLINT_CMD,
     ['sqlfluff', 'lint', '--nocolor', '.'],
   ]
@@ -262,7 +262,7 @@ def test_check_non_short_circuit(
     ['nixfmt', '--check', '--', 'a.nix'],
     ['buck2', 'bxl', '-m', 'debug', 'dev_buck//format.bxl:check'],
     ['ruff', 'check'],
-    ['buck2', 'bxl', '-m', 'debug', 'dev_buck//clippy.bxl:check'],
+    ['buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check'],
     _ESLINT_CMD,
     ['sqlfluff', 'lint', '--nocolor', '.'],
     ['ty', 'check', '--python', sys.prefix, '--error-on-warning'],
@@ -323,7 +323,7 @@ def test_check_errors_do_not_abort_all(
     ['dprint', 'check'],
     ['buck2', 'bxl', '-m', 'debug', 'dev_buck//format.bxl:check'],
     ['ruff', 'check'],
-    ['buck2', 'bxl', '-m', 'debug', 'dev_buck//clippy.bxl:check'],
+    ['buck2', 'bxl', '-m', 'release', 'dev_buck//clippy.bxl:check'],
     _ESLINT_CMD,
     ['sqlfluff', 'lint', '--nocolor', '.'],
     ['ty', 'check', '--python', sys.prefix, '--error-on-warning'],

@@ -17,4 +17,6 @@
     (import ./dev-devenv/rust.nix)
     (import ./dev-devenv/zero.nix)
   ];
+
+  profiles.ci.module.symbolize.ci = true;
 }

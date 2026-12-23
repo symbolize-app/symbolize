@@ -1,5 +1,13 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
+let
+  nodePkg = if config.symbolize.ci then pkgs.symbolize-node-ci else pkgs.symbolize-node;
+in
 {
   env = {
     EASYRSA_PKI = "${config.devenv.root}/.pki";
@@ -7,7 +15,6 @@
 
     NODE_OPTIONS_PRODUCTION = "--unhandled-rejections strict";
     NODE_OPTIONS = "--experimental-json-modules --unhandled-rejections strict --import ${config.devenv.root}/dev-node-loader/register.mjs";
-    SYMBOLIZE_CHROMIUM_EXECUTABLE = "${pkgs.chromium}/bin/chromium";
 
     DBMATE_MIGRATIONS_DIR = "svc-gateway-host-store/migrate";
     DBMATE_SCHEMA_FILE = "svc-gateway-host-store/schema.sql";
@@ -21,6 +28,9 @@
 
     ZERO_GEN_MODE = "release";
     ZERO_WATCHMAN_CLIENT_MODE = "release";
+  }
+  // lib.optionalAttrs (!config.symbolize.ci) {
+    SYMBOLIZE_CHROMIUM_EXECUTABLE = "${pkgs.chromium}/bin/chromium";
   };
 
   scripts."devenv-tool-versions" = {
@@ -54,7 +64,7 @@
     IFS=:
     for symbolize_path_entry in $PATH; do
       case "$symbolize_path_entry" in
-        */symbolize-node/*|*-symbolize-node/*) ;;
+        */symbolize-node/*|*-symbolize-node/*|*/symbolize-node-ci/*|*-symbolize-node-ci/*) ;;
         *)
           if [ -n "$symbolize_clean_path" ]; then
             symbolize_clean_path="$symbolize_clean_path:$symbolize_path_entry"
@@ -65,7 +75,7 @@
       esac
     done
     IFS="$old_ifs"
-    export PATH="${pkgs.symbolize-node}/bin:${pkgs.symbolize-node}/lib/node_modules/.bin:$symbolize_clean_path"
+    export PATH="${nodePkg}/bin:${nodePkg}/lib/node_modules/.bin:$symbolize_clean_path"
 
     echo "Run devenv-tool-versions to list development tool versions."
   '';
